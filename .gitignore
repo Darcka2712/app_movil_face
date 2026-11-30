@@ -1,0 +1,13 @@
+node_modules/
+.turbo/
+.expo/
+dist/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+android/
+ios/
+.DS_Store
+.superpowers/
