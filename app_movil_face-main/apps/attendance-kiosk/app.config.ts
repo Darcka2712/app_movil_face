@@ -25,6 +25,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ],
   extra: {
     environment: process.env.EXPO_PUBLIC_ENVIRONMENT ?? 'development',
-    apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:3002/api/v1',
+    apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://192.168.1.3:3002/api/v1',
   },
 });
