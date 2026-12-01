@@ -1,0 +1,21 @@
+Ponytail summary: Sector creation flow fully implemented both frontend and backend.
+
+Frontend (frontend-v2):
+- SectorCreatePage.tsx: complete with corporate/tenant detection, dynamic tipo sector fields via campos_config, form submission with buildSectorAtributos()
+- Hooks: useSectores (useCreateSector, useUpdateSector), useTiposSectorEmpresa for fetching types per company
+- Form validates tipo_sector_id against available types for the empresa
+
+Backend (mezclas):
+- SectorService.create(): validates area exists, tipo_sector valid, required campos_config fields, allowed fields only, semantic rules (agricola needs id_cultivo+superficie, proceso forbids id_cultivo), license validation via licenciaService.validarTipoSector()
+- SectorCreateDTO: validates basic fields + optional attributes (superficie, tipo_suelo, sistema_riego, etc.)
+- Routes: all protected with authenticate → loadTenantContext → requireAccessLevel → checkModulo('AREAS_PRODUCCION') → permissionMiddleware → validateRequest(SectorCreateDTO)
+- Master can configure tipos_sector per empresa via CorporativoModuleService.actualizarTiposSectorEmpresa() - requires empresa has at least one area_produccion
+
+Master configuration:
+- actualizarTiposSectorEmpresa(empresaId, ['agricola', 'proceso']) sets which sector types are available
+- Master must own the empresa (validates id_corporativo matches user's corporativo)
+- Empresa must have at least one area_produccion
+
+User's understanding is correct: "master can configure the types of sectors available to each company and according to the sector are the fields that would be filled."
+
+No code changes needed - flow is complete. Backend data configuration (empresa.tipos_sector, licencia associations) required for full functionality.

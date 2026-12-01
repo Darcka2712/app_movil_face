@@ -14,7 +14,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     permissions: ['CAMERA', 'INTERNET', 'ACCESS_NETWORK_STATE'],
   },
   plugins: [
-    'expo-router',
     [
       'expo-camera',
       {

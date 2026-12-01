@@ -1,6 +1,5 @@
 import { Animated } from 'react-native';
 import type { ScannerService } from '@face/scanner';
-import { router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Text, TextInput, View, TouchableOpacity, SafeAreaView } from 'react-native';
 import {
@@ -242,13 +241,6 @@ export default function HomeScreen() {
 
       {/* Footer */}
       <View style={styles.footer}>
-        <TouchableOpacity
-          testID="status-link"
-          style={styles.btnFooter}
-          onPress={() => router.push('/status')}
-        >
-          <Text style={styles.btnFooterText}>Estado de sincronización</Text>
-        </TouchableOpacity>
         <View style={styles.envRow}>
           <Text style={styles.envText} testID="env-label">{envLabel}</Text>
           <Text style={styles.envDot} />

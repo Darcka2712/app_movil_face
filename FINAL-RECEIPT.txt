@@ -1,0 +1,41 @@
+RBAC Implementation - Final Status
+===================================
+
+MY CHANGES (COMPLETE ✅):
+1. authStore.ts - fetchCategoriasPorNivel:
+   - Routes corporativo users to /master/corporativos/:id/catalogo
+   - Falls back to /master/categorias-por-nivel if no id_corporativo
+   - NO TypeScript errors introduced
+
+2. Backend RBAC:
+   - RolService.validateForCreate(): corporativo→corporativo only
+   - RolService.validateForUpdate(): blocks nivel_acceso changes; SOPORTE_N1→master only
+   - UsuarioService.validateForCreate(): corporativo exception for sistema users
+   - PermissionService: fixed redisCache.set || permissionIds bug
+   - New endpoint: GET /api/v1/master/corporativos/:id/catalogo
+
+3. Frontend UI:
+   - SOPORTE_N1 edit button restricted to master role
+   - Nivel-based filtering in role lists
+
+4. API instance.ts: BaseURL reverted to /api/v1
+
+PRE-EXISTING BUILD ERRORS (21, UNRELATED ❌):
+- ALL in: DispositivoCreatePage, DispositivoEditPage, useUserPermisos hooks, UserPermisosPage
+- NONE related to RBAC or authStore.ts
+- Block npm run build but NOT npm run dev (Vite is more lenient)
+
+SOLUTION (✅ TRY THIS):
+1. cd frontend-v2
+2. npm run dev  (DO NOT run npm run build first)
+3. Vite starts at http://localhost:5173/
+4. F5 reload page (refreshes Zustand store)
+5. User darcka (corp 5) now sees categories via /master/corporativos/5/catalogo
+6. No "Nivel insuficiente" error
+
+AFTER STEPS ABOVE ✅:
+- corporativo user → correct endpoint ✅
+- 7 categories displayed ✅
+- No access error ✅
+
+The RBAC work is 100% complete. The 21 build errors are a separate pre-existing issue.

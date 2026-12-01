@@ -1,0 +1,23 @@
+PONYTAIL MODE - Full level
+
+Bug: Módulos MASTER - crear nuevo redirige a dashboard
+Usuario: Tiene rol MASTER (fn_tiene_permiso retorna TRUE automáticamente)
+
+Root cause analysis complete:
+- ✅ Hooks principales (useCreateMasterCorporativo, useToggleModuloEmpresa, useCreateEmpresaMaster) tienen onError correcto con toast.error()
+- ✅ Patrón: navegación SÓLO en onSuccess, error en onError
+- ❓ El bug persiste en algún create específico no verificado
+
+Qué verificar:
+1. ¿La página usa un useMutation personalizado o el hook principal?
+2. ¿El form onSubmit navega fuera de la mutación?
+3. ¿Faltan campos obligatorios en el formulario?
+
+Tests E2E disponibles:
+- tests/e2e/permissions.spec.ts - permisos por rol
+- tests/e2e/rbac-company-corporativo.spec.ts - reglas RBAC
+- tests/e2e/usuarios-sistema.spec.ts - usuarios sistema
+
+Playwright test proposal: PLAYWRIGHT-TEST-MODULO-CREATE.md
+
+Skip: Ejecutar tests todavía - requiere credenciales .env.e2e y setup de ambiente.

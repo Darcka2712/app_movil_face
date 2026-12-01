@@ -1,0 +1,2 @@
+$token = '8874614078:AAFo9pdA61ZAV_-uuL8XLaDsZErQVz95Oqk'  # el que pusiste en .env (8874614078:...)
+(Invoke-RestMethod -Uri "https://api.telegram.org/bot$token/getUpdates").result | ForEach-Object { $_.message.chat }

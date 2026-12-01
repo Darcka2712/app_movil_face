@@ -1,0 +1,5 @@
+Ponytail summary: Sector creation flow fully implemented in frontend.
+- SectorCreatePage.tsx: complete with corporate/tenant detection, dynamic tipo sector fields via campos_config, form submission with buildSectorAtributos()
+- Backend: login works, sector module must be activated per company (checkModulo 'AREAS_PRODUCCION')
+- Risk: If empresa_modulos not configured for corporativo user's company, form shows "No se pudieron cargar los tipos de sector para esta empresa"
+- No code changes needed - frontend flow is complete; backend data configuration required

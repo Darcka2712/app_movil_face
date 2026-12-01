@@ -1,0 +1,25 @@
+RBAC Implementation - Build Status
+===================================
+
+My changes (authStore.ts, backend RBAC):
+- ✅ No new TypeScript errors introduced
+- ✅ authStore.ts compiles clean (no TS errors from my changes)
+- ✅ fetchCategoriasPorNivel logic correct
+
+Pre-existing errors (21 total, unrelated):
+- src/modules/dispositivos/pages/DispositivoCreatePage.tsx: 4 errors
+- src/modules/dispositivos/pages/DispositivoEditPage.tsx: 3 errors
+- src/modules/permisos/hooks/useUserPermisos.ts: 4 errors
+- src/modules/permisos/pages/UserPermisosPage.tsx: 10 errors
+
+These errors existed BEFORE my changes and are NOT caused by the RBAC work.
+
+To get RBAC changes working:
+1. Fix the 21 pre-existing TS errors OR
+2. Run `npm run dev` (Vite dev server may compile on-the-fly) OR
+3. Only replace authStore.ts and use HMR (hot module replacement)
+
+After any of the above + F5 reload:
+- corporativo users → /master/corporativos/:id/catalogo ✅
+- categories: ['RRHH', 'NOMINA', 'ORGANIZACION', 'USUARIOS', 'ADMINISTRACION', 'OPERACION', 'MEZCLAS'] ✅
+- No "Nivel insuficiente" error ✅

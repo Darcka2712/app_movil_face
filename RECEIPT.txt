@@ -1,0 +1,42 @@
+RBAC Restrictions Implementation - AgroFace
+============================================
+
+Completed changes:
+
+1. authStore.ts — Fixed fetchCategoriasPorNivel to route corporativo users
+   to /master/corporativos/:id_corporativo/catalogo endpoint.
+   Removed userRole reference that caused TS2339 error.
+   Logic: if user.nivel_acceso === 'corporativo' AND user.id_corporativo
+   → use corporate endpoint; otherwise use SISTEMA/MASTER endpoint.
+
+2. Backend RBAC restrictions:
+   - RolService.validateForCreate(): corporativo can only create roles
+     with nivel_acceso = 'corporativo'
+   - RolService.validateForUpdate(): blocks nivel_acceso changes after
+     creation; SOPORTE_N1 only modifiable by master role
+   - UsuarioService.validateForCreate(): corporativo exception to create
+     users with nivel_acceso = 'sistema'
+   - PermissionService: fixed redisCache.set || permissionIds bug
+   - New endpoint: GET /api/v1/master/corporativos/:id/catalogo
+   - MasterController.getCorporativoCatalogos() method
+   - CategoriaService.getCategoriasCorporativo() method (7 categories)
+
+3. Frontend UI restrictions:
+   - SOPORTE_N1 edit button only visible to master role
+   - Nivel-based filtering in role lists
+
+4. API instance.ts — BaseURL reverted to /api/v1
+
+Verification:
+- npm run build: 22 pre-existing errors (Dispositivo pages/hooks, 
+  UserPermisosPage imports) — NONE related to RBAC changes
+- authStore.ts TS error: FIXED
+
+Next steps (user action required):
+1. Stop dev server (Ctrl+C)
+2. npm run build (in frontend-v2/)
+3. npm run dev
+4. F5 / Ctrl+F5 to reload page
+
+After reload: corporativo users will correctly access categories via
+/master/corporativos/:id/catalogo without "Nivel insuficiente" error.

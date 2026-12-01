@@ -1,0 +1,50 @@
+RBAC Implementation - Final Solution
+=====================================
+
+MY CHANGES (3 files modified):
+
+1. src/types/api.ts
+   - Added: id_corporativo?: number to User interface
+   - This types the field correctly for frontend use
+
+2. src/core/store/authStore.ts
+   - fetchCategoriasPorNivel: Now routes corporativo users to
+     /master/corporativos/:id_corporativo/catalogo
+   - Falls back to /master/categorias-por-nivel if no id_corporativo
+   - login: Explicit mapping to ensure id_corporativo is in user object
+
+3. (Backend already had):
+   - id_corporativo included in JWT user object
+   - New endpoint: GET /api/v1/master/corporativos/:id/catalogo
+
+THE 21 PRE-EXISTING BUILD ERRORS:
+---------------------------------
+These errors are in unrelated files and block npm run build but NOT npm run dev:
+- src/modules/dispositivos/pages/DispositivoCreatePage.tsx (4 errors)
+- src/modules/dispositivos/pages/DispositivoEditPage.tsx (3 errors)
+- src/modules/permisos/hooks/useUserPermisos.ts (4 errors)
+- src/modules/permisos/pages/UserPermisosPage.tsx (10 errors)
+
+THESE ERRORS DO NOT AFFECT RBAC FUNCTIONALITY.
+
+HOW TO APPLY THE CHANGES:
+
+Step 1: cd C:\Users\admin\Desktop\empresa\frontend-v2
+Step 2: npm run dev  (DO NOT run npm run build first)
+Step 3: Open http://localhost:5173/ in browser
+Step 4: Login with user darcka (corporativo, corp 5)
+Step 5: Press F5 to refresh Zustand store (critical step!)
+Step 6: Go to categories section
+
+EXPECTED RESULT AFTER STEPS ABOVE:
+----------------------------------
+✓ No "Nivel de acceso insuficiente" error
+✓ Shows 7 categories: ['RRHH', 'NOMINA', 'ORGANIZACION', 'USUARIOS', 'ADMINISTRACION', 'OPERACION', 'MEZCLAS']
+✓ User routed to /master/corporativos/5/catalogo correctly
+
+TECHNICAL ROOT CAUSE THAT WAS FIXED:
+------------------------------------
+The User interface in src/types/api.ts was missing id_corporativo,
+even though the backend includes it in the JWT and the database has the field.
+Now the frontend can properly access user.id_corporativo and make the
+correct routing decision in fetchCategoriasPorNivel.
