@@ -10,4 +10,6 @@ coverage/
 android/
 ios/
 .DS_Store
-.superpowers/*.bak
+.superpowers/
+*.bak
+logs/
