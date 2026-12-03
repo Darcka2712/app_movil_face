@@ -632,7 +632,10 @@ El MVP no se considera terminado hasta cumplir:
 
 No implementar todavía:
 - iOS.
-- Producción offline.
+- ~~Producción offline~~ → **implementado para Workforce** (ADR-020, 2026-12-03):
+  `POST /device/sync` con `kind: 'produccion'`, caché de empleados en
+  `@face/offline-sync` y cola `production_events`. El kiosk mantiene su offline
+  de asistencia sin cambios.
 - Inventario offline.
 - Impresión Bluetooth.
 - Reconocimiento facial.
