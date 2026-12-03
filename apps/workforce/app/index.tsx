@@ -20,6 +20,15 @@ import {
   createAttendanceApi,
   type EmpleadoMin,
 } from '../src/modules/attendance/services/attendanceApi';
+import { getWorkforceDb } from '../src/config/offline';
+import {
+  EmployeeCache,
+  syncEmployeeCache,
+} from '@face/offline-sync';
+import { ProductionQueue } from '../src/modules/production/services/productionQueue';
+import { CatalogCache } from '../src/modules/production/services/catalogCache';
+import { drainProduction } from '../src/modules/production/services/sync';
+import { evaluateCapture } from '../src/modules/production/services/captureFlow';
 
 const CAMERA_FORMATS: Array<'qr' | 'code128' | 'ean13'> = ['qr', 'code128', 'ean13'];
 const SCAN_DEDUPE_MS = 1500;
@@ -56,6 +65,8 @@ export default function Home() {
   const [empleados, setEmpleados] = useState<EmpleadoMin[]>([]);
   const [marcando, setMarcando] = useState(false);
   const [attMsg, setAttMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [pendientes, setPendientes] = useState<number | null>(null);
+  const [sincronizando, setSincronizando] = useState(false);
   // ——— cámara ———
   const [scanner, setScanner] = useState<CameraScannerService | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
@@ -114,11 +125,14 @@ export default function Home() {
     };
   }, []);
 
-  // bootstrap post-activación: áreas del device + catálogo de items
+  // bootstrap post-activación: info + catálogos + empleados + drenaje de cola
   useEffect(() => {
     if (!provisioned) return;
     let active = true;
     void (async () => {
+      const db = await getWorkforceDb();
+      if (!active) return;
+      setPendientes(await new ProductionQueue(db).pendingCount());
       try {
         const info = await getHttpClient().get<{
           tipo_registro: string;
@@ -131,12 +145,36 @@ export default function Home() {
           .map(a => a.id);
         setAreas(prodAreas);
         if (prodAreas.length === 1) setIdArea(prodAreas[0]);
+        await new CatalogCache(db).set('info', info);
+
         const listItems = await api.listItems();
         if (active) setItems(listItems);
+        await new CatalogCache(db).set('items', listItems);
+
+        await syncEmployeeCache(getHttpClient(), db);
         const listEmpleados = await attApi.listEmpleados();
         if (active) setEmpleados(listEmpleados);
+
+        // drenaje de eventos previos (boot = primer intento de sync)
+        await drainProduction(db);
+        if (active) setPendientes(await new ProductionQueue(db).pendingCount());
       } catch {
-        if (active) setMsg({ kind: 'error', text: 'No se pudo cargar la configuración del device' });
+        // offline: todo desde la caché local
+        const cache = new CatalogCache(db);
+        const cachedInfo = await cache.get<{ tipo_registro: string; asignaciones: Array<{ tipo: string; id: number }> }>('info');
+        if (active && cachedInfo) {
+          setTipoRegistro(cachedInfo.tipo_registro);
+          const prodAreas = cachedInfo.asignaciones
+            .filter(a => a.tipo === 'area_produccion')
+            .map(a => a.id);
+          setAreas(prodAreas);
+          if (prodAreas.length === 1) setIdArea(prodAreas[0]);
+        }
+        const cachedItems = await cache.get<ItemRef[]>('items');
+        if (active && cachedItems) setItems(cachedItems);
+        const cachedEmpleados = await new EmployeeCache(db).listAll();
+        if (active && cachedEmpleados.length > 0) setEmpleados(cachedEmpleados);
+        if (active) setMsg({ kind: 'error', text: 'Sin conexión — trabajando con datos locales' });
       }
     })();
     return () => {
@@ -144,7 +182,7 @@ export default function Home() {
     };
   }, [provisioned]);
 
-  // área → sectores
+  // área → sectores (red primero, caché como respaldo)
   useEffect(() => {
     if (!provisioned || idArea == null) return;
     let active = true;
@@ -152,11 +190,14 @@ export default function Home() {
     setCultivos([]);
     setIdCultivo(null);
     void (async () => {
+      const db = await getWorkforceDb();
       try {
         const list = await api.listSectores(idArea);
         if (active) setSectores(list);
+        await new CatalogCache(db).set(`sectores:${idArea}`, list);
       } catch {
-        if (active) setMsg({ kind: 'error', text: 'No se pudieron cargar los sectores' });
+        const cached = await new CatalogCache(db).get<SectorRef[]>(`sectores:${idArea}`);
+        if (active && cached) setSectores(cached);
       }
     })();
     return () => {
@@ -164,17 +205,20 @@ export default function Home() {
     };
   }, [provisioned, idArea]);
 
-  // sector → cultivos (D5: la lista decide si el paso existe)
+  // sector → cultivos (D5: la lista decide si el paso existe; red → caché)
   useEffect(() => {
     if (!provisioned || idSector == null) return;
     let active = true;
     setIdCultivo(null);
     void (async () => {
+      const db = await getWorkforceDb();
       try {
         const list = await api.listCultivos(idSector);
         if (active) setCultivos(list);
+        await new CatalogCache(db).set(`cultivos:${idSector}`, list);
       } catch {
-        if (active) setMsg({ kind: 'error', text: 'No se pudieron cargar los cultivos' });
+        const cached = await new CatalogCache(db).get<CultivoRef[]>(`cultivos:${idSector}`);
+        if (active && cached) setCultivos(cached);
       }
     })();
     return () => {
@@ -222,25 +266,71 @@ export default function Home() {
     if (sending || !puedeEnviar(flowState) || idSector == null || idItem == null) return;
     setSending(true);
     try {
-      const result = await api.submitProduction({
+      const db = await getWorkforceDb();
+      // gate OFFLINE: el empleado debe estar en la caché local
+      const empleado = await new EmployeeCache(db).findByCodigo(codigo.trim());
+      const gate = evaluateCapture(codigo, empleado);
+      if (!gate.ok) {
+        setMsg({ kind: 'error', text: gate.message });
+        return;
+      }
+
+      // persist-before-confirm: el evento se guarda ANTES de cualquier red
+      await new ProductionQueue(db).enqueue({
+        eventId: crypto.randomUUID(),
         codigo: codigo.trim(),
         idSector,
         idCultivo,
         idItem,
         cantidad: Number(cantidad),
+        occurredAt: new Date().toISOString(),
       });
-      setMsg({ kind: 'ok', text: `Producción #${result.id_produccion} registrada` });
+      setMsg({ kind: 'ok', text: 'Guardado en dispositivo — pendiente de sincronización' });
       setIdSector(null);
       setCultivos([]);
       setIdCultivo(null);
       setIdItem(null);
       setCantidad('');
       setCodigo('');
+
+      // si hay red, drenaje inmediato (best-effort)
+      const res = await drainProduction(db);
+      const pend = await new ProductionQueue(db).pendingCount();
+      setPendientes(pend);
+      if (res.synced > 0 || res.rejected > 0) {
+        setMsg(
+          res.rejected > 0
+            ? { kind: 'error', text: `Sincronizado ${res.synced} — ${res.rejected} rechazado(s), revise Estado` }
+            : { kind: 'ok', text: `Sincronizado ✓ (${res.synced})` },
+        );
+      }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al registrar producción';
+      const message = err instanceof Error ? err.message : 'No se pudo guardar — intente de nuevo';
       setMsg({ kind: 'error', text: message });
     } finally {
       setSending(false);
+    }
+  };
+
+  const onSincronizar = async () => {
+    if (sincronizando) return;
+    setSincronizando(true);
+    try {
+      const db = await getWorkforceDb();
+      const res = await drainProduction(db);
+      const pend = await new ProductionQueue(db).pendingCount();
+      setPendientes(pend);
+      if (res.synced === 0 && res.rejected === 0 && res.failed > 0) {
+        setMsg({ kind: 'error', text: 'Sin conexión — los eventos quedaron pendientes' });
+      } else if (res.rejected > 0) {
+        setMsg({ kind: 'error', text: `Sincronizado ${res.synced} — ${res.rejected} rechazado(s), revise Estado` });
+      } else {
+        setMsg({ kind: 'ok', text: `Sincronizado ✓ (${res.synced} eventos)` });
+      }
+    } catch {
+      setMsg({ kind: 'error', text: 'Error al sincronizar — intente de nuevo' });
+    } finally {
+      setSincronizando(false);
     }
   };
 
@@ -332,6 +422,28 @@ export default function Home() {
             : 'Asistencia'}
       </Text>
       {cameraBlocks}
+
+      <View style={styles.card} testID="pendientes-card">
+        <View style={styles.stepRow}>
+          <Text style={styles.step}>Estado de sincronización</Text>
+          <Text style={[styles.chip, styles.chipOn]} testID="pendientes-count">
+            {pendientes === null ? '…' : `pendientes: ${pendientes}`}
+          </Text>
+        </View>
+        <TouchableOpacity
+          testID="sincronizar"
+          style={[styles.btnPrimary, sincronizando && styles.btnDisabled]}
+          onPress={() => void onSincronizar()}
+          disabled={sincronizando}
+        >
+          <Text style={styles.btnText}>{sincronizando ? 'Sincronizando…' : 'Sincronizar ahora'}</Text>
+        </TouchableOpacity>
+        {msg && (
+          <Text testID="sync-msg" style={msg.kind === 'ok' ? styles.ok : styles.error}>
+            {msg.text}
+          </Text>
+        )}
+      </View>
 
       <View style={styles.card}>
         <Text style={styles.step}>Empleado</Text>
@@ -548,6 +660,12 @@ const styles = StyleSheet.create({
   },
   hint: { color: '#8a8a98', fontSize: 13, lineHeight: 18 },
   step: { color: '#e8e8ec', fontSize: 14, fontWeight: '700', marginTop: 6 },
+  stepRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     borderRadius: 999,

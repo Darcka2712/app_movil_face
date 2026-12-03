@@ -89,6 +89,16 @@ describe('EmployeeCache', () => {
     ]);
     await expect(cache.count()).resolves.toBe(2);
   });
+
+  it('listAll devuelve la caché completa (sección de empleados offline)', async () => {
+    await cache.refreshFromServer([
+      entry,
+      { ...entry, id_empleado: 11, codigo_empleado: 'EMP002' },
+    ]);
+    const all = await cache.listAll();
+    expect(all).toHaveLength(2);
+    expect(all.map((e) => e.codigo_empleado).sort()).toEqual(['EMP001', 'EMP002']);
+  });
 });
 
 describe('syncEmployeeCache', () => {

@@ -56,6 +56,10 @@ export class EmployeeCache {
     const rows = await this.db.select<unknown>('employees_cache');
     return rows.length;
   }
+
+  async listAll(): Promise<EmployeeCacheEntry[]> {
+    return await this.db.select<EmployeeCacheEntry>('employees_cache');
+  }
 }
 
 /** Descarga mínima de empleados del device (X-Device-Key) y la deja en caché. */
