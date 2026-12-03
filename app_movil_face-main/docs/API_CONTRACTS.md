@@ -18,6 +18,11 @@ Failure: { success: false, error?, message, timestamp? }
 | Method | Path | Permission | Body |
 |--------|------|------------|------|
 | GET | /device/empleados | empleados READ | — |
+| GET | /device/info | none (config del propio device) | → { id_dispositivo, nombre, tipo_registro, asignaciones: [{tipo:'area'\|'area_produccion', id}] } |
+| GET | /device/sectores | sectores READ | ?id_area_produccion= — debe estar en la cobertura del device (403 si no) |
+| GET | /device/cultivos | cultivos READ | ?id_sector= opcional — sin param: unión de TODAS las áreas del device; con param: cultivos del sector (valida cobertura) |
+| GET | /device/items | item_destajo READ | catálogo empresa entera |
+| POST | /device/produccion | produccion CREATE | { codigo XOR id_empleado, id_sector, id_cultivo?, id_item, cantidad, timestamp? } — `id_item` SIEMPRE obligatorio (define el pago); `id_cultivo` requerido solo si el sector tiene cultivos (D5); el sector debe caer en un área del device; `id_area_produccion` de la fila = área del sector (spec 2026-12-02) |
 | POST | /device/entrada | asistencia CREATE | XOR id_empleado\|codigo + optional timestamp + optional metodo_registro (manual\|tarjeta\|qr\|biometrico) |
 | POST | /device/salida | asistencia CREATE | same |
 | POST | /device/sync | asistencia CREATE (batch, offline) | X-Device-Key; body { events: [{ eventId, employeeId?, codigo?, eventType, occurredAt, deviceId, metodo_registro? }] } max 100. Dedupe por eventId estable. Responde { results: [{ eventId, status, serverRecordId?, errorCode?, message? }] }. |
