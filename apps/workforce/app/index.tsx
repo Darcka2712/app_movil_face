@@ -15,6 +15,11 @@ import {
   type SectorRef,
 } from '../src/modules/production/services/productionApi';
 import { mensajeFalta, puedeEnviar } from '../src/modules/production/services/productionFlow';
+import {
+  accionParaEstado,
+  createAttendanceApi,
+  type EmpleadoMin,
+} from '../src/modules/attendance/services/attendanceApi';
 
 const CAMERA_FORMATS: Array<'qr' | 'code128' | 'ean13'> = ['qr', 'code128', 'ean13'];
 const SCAN_DEDUPE_MS = 1500;
@@ -47,11 +52,16 @@ export default function Home() {
   const [cantidad, setCantidad] = useState('');
   const [codigo, setCodigo] = useState('');
   const [sending, setSending] = useState(false);
+  const [tipoRegistro, setTipoRegistro] = useState('');
+  const [empleados, setEmpleados] = useState<EmpleadoMin[]>([]);
+  const [marcando, setMarcando] = useState(false);
+  const [attMsg, setAttMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   // ——— cámara ———
   const [scanner, setScanner] = useState<CameraScannerService | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
 
   const api = createProductionApi(getHttpClient());
+  const attApi = createAttendanceApi(getHttpClient());
 
   const activate = async (key: string) => {
     if (activating || !key.trim()) return;
@@ -111,9 +121,11 @@ export default function Home() {
     void (async () => {
       try {
         const info = await getHttpClient().get<{
+          tipo_registro: string;
           asignaciones: Array<{ tipo: string; id: number }>;
         }>('/device/info', { device: true });
         if (!active) return;
+        setTipoRegistro(info.tipo_registro);
         const prodAreas = info.asignaciones
           .filter(a => a.tipo === 'area_produccion')
           .map(a => a.id);
@@ -121,6 +133,8 @@ export default function Home() {
         if (prodAreas.length === 1) setIdArea(prodAreas[0]);
         const listItems = await api.listItems();
         if (active) setItems(listItems);
+        const listEmpleados = await attApi.listEmpleados();
+        if (active) setEmpleados(listEmpleados);
       } catch {
         if (active) setMsg({ kind: 'error', text: 'No se pudo cargar la configuración del device' });
       }
@@ -176,6 +190,32 @@ export default function Home() {
     idCultivo,
     idItem,
     cantidad: Number(cantidad),
+  };
+
+  const onMarcarAsistencia = async () => {
+    const cod = codigo.trim();
+    if (marcando || !cod) return;
+    setMarcando(true);
+    try {
+      const estado = await attApi.getEstado({ codigo: cod });
+      const accion = accionParaEstado(estado.estado);
+      if (!accion) {
+        setAttMsg({ kind: 'error', text: 'El día de este empleado ya está cerrado' });
+        return;
+      }
+      await attApi.registrar(accion, { codigo: cod });
+      setAttMsg({
+        kind: 'ok',
+        text: accion === 'entrada' ? 'Entrada registrada' : 'Salida registrada',
+      });
+      setCodigo('');
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'No se pudo registrar — sin conexión';
+      setAttMsg({ kind: 'error', text: message });
+    } finally {
+      setMarcando(false);
+    }
   };
 
   const onEnviar = async () => {
@@ -278,19 +318,73 @@ export default function Home() {
     );
   }
 
+  const esAsistencia = tipoRegistro === 'asistencia' || tipoRegistro === 'ambos';
+  const esProduccion = tipoRegistro === 'produccion' || tipoRegistro === 'ambos';
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.title}>FACE Workforce</Text>
-      <Text style={styles.subtitle}>Captura de producción</Text>
+      <Text style={styles.subtitle}>
+        {esAsistencia && esProduccion
+          ? 'Asistencia y Producción'
+          : esProduccion
+            ? 'Captura de producción'
+            : 'Asistencia'}
+      </Text>
       {cameraBlocks}
 
-      {areas.length === 0 && (
+      <View style={styles.card}>
+        <Text style={styles.step}>Empleado</Text>
+        <View style={styles.inputRow}>
+          <TextInput
+            testID="codigo-input"
+            style={styles.input}
+            value={codigo}
+            onChangeText={setCodigo}
+            placeholder="Código empleado"
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={30}
+          />
+        </View>
+        <Text style={styles.hint} testID="empleados-count">
+          {empleados.length === 0
+            ? 'Cargando empleados del device…'
+            : `${empleados.length} empleados descargados — ej. ${empleados.slice(0, 3).map((e) => e.codigo_empleado).join(', ')}`}
+        </Text>
+      </View>
+
+      {esAsistencia && (
+        <View style={styles.card}>
+          <Text style={styles.step}>Asistencia</Text>
+          <TouchableOpacity
+            testID="marcar-asistencia"
+            style={[styles.btnPrimary, (marcando || !codigo.trim()) && styles.btnDisabled]}
+            onPress={() => void onMarcarAsistencia()}
+            disabled={marcando || !codigo.trim()}
+          >
+            <Text style={styles.btnText}>
+              {marcando ? 'Registrando…' : 'Marcar asistencia'}
+            </Text>
+          </TouchableOpacity>
+          {attMsg && (
+            <Text testID="att-msg" style={attMsg.kind === 'ok' ? styles.ok : styles.error}>
+              {attMsg.text}
+            </Text>
+          )}
+          <Text style={styles.hint}>
+            La asistencia viaja al instante al backend (entrada o salida según el día).
+          </Text>
+        </View>
+      )}
+
+      {esProduccion && areas.length === 0 && (
         <View style={styles.card}>
           <Text style={styles.error}>El device no tiene áreas de producción asignadas</Text>
         </View>
       )}
 
-      {areas.length > 0 && (
+      {esProduccion && areas.length > 0 && (
         <View style={styles.card}>
           <Text style={styles.step}>1. Área</Text>
           <View style={styles.chips}>
@@ -358,18 +452,8 @@ export default function Home() {
             ))}
           </View>
 
-          <Text style={styles.step}>5. Empleado y cantidad</Text>
+          <Text style={styles.step}>5. Cantidad</Text>
           <View style={styles.inputRow}>
-            <TextInput
-              testID="codigo-input"
-              style={styles.input}
-              value={codigo}
-              onChangeText={setCodigo}
-              placeholder="Código empleado"
-              autoCapitalize="characters"
-              autoCorrect={false}
-              maxLength={30}
-            />
             <TextInput
               testID="cantidad-input"
               style={[styles.input, styles.inputCant]}
