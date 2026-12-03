@@ -4,7 +4,7 @@ import {
   EmployeeCache,
   syncEmployeeCache,
   type EmployeeCacheEntry,
-} from '../employeeCache';
+} from '../employee-cache';
 
 const entry: EmployeeCacheEntry = {
   id_empleado: 10,
@@ -98,7 +98,7 @@ describe('syncEmployeeCache', () => {
     global.fetch = originalFetch;
   });
 
-  it('listEmpleados → refreshFromServer, returns count', async () => {
+  it('GET /device/empleados → refreshFromServer, returns count', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -113,6 +113,7 @@ describe('syncEmployeeCache', () => {
     const count = await syncEmployeeCache(client, db);
 
     expect(count).toBe(1);
+    expect((global.fetch as jest.Mock).mock.calls[0][0]).toContain('/device/empleados');
     await expect(new EmployeeCache(db).findByCodigo('emp001')).resolves.toMatchObject(entry);
     await db.close();
   });
