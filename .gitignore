@@ -11,3 +11,7 @@ android/
 ios/
 .DS_Store
 .superpowers/
+
+# Proyectos con su propio repo/remoto
+mezclas/
+frontend-v2/
