@@ -1,8 +1,13 @@
 # ADR-013: Offline sync batch contract (`POST /api/v1/device/sync`)
 
 ## Status
-Proposed 2026-11-18 — contract only, no backend implementation. Blocks live
-batch sync (Fase 3 open item; P7 in `docs/PENDING_BACKEND_CHANGES.md`).
+
+Accepted 2026-11-18 — **implemented 2026-12-01**: backend lands as
+`POST /api/v1/device/sync` (`DeviceSyncService` + `DeviceSyncBatchDTO`,
+per-event results, `UNIQUE(event_id, id_dispositivo)` dedupe → `DUPLICATE`,
+4xx → `REJECTED`, batch max 100) and the kiosk connects it in
+`syncRuntime.ts` (`createProposedBatchTransport`; engine claims 50 per run,
+below the DTO cap). The interim `createSingleEventTransport` is retired.
 
 ## Context
 Attendance Kiosk must survive offline periods: events persist in SQLite

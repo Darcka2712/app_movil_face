@@ -21,6 +21,7 @@ function makeNew(overrides: Partial<NewAttendanceEvent> = {}): NewAttendanceEven
     deviceId: 'dev_1',
     eventType: 'ENTRY',
     occurredAt: '2026-11-18T09:59:00.000Z',
+    metodoRegistro: 'qr',
     ...overrides,
   };
 }

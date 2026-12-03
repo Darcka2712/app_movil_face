@@ -14,6 +14,7 @@ function makeEvent(overrides: Partial<AttendanceEvent> = {}): AttendanceEvent {
     occurredAt: '2026-11-18T10:00:00.000Z',
     syncStatus: 'PENDING',
     attemptCount: 0,
+    metodoRegistro: 'qr',
     ...overrides,
   };
 }
@@ -29,6 +30,7 @@ async function setup(): Promise<{ db: Database; repo: ReturnType<typeof createAt
     occurred_at TEXT NOT NULL,
     sync_status TEXT NOT NULL,
     attempt_count INTEGER NOT NULL,
+    metodo_registro TEXT,
     last_error TEXT,
     created_at TEXT NOT NULL
   );`);
@@ -40,6 +42,12 @@ describe('AttendanceRepository', () => {
     const { repo } = await setup();
     await repo.insert(makeEvent());
     await expect(repo.getByEventId('evt_1')).resolves.toEqual(makeEvent());
+  });
+
+  it('roundtrips metodoRegistro null (histórico sin método)', async () => {
+    const { repo } = await setup();
+    await repo.insert(makeEvent({ eventId: 'evt_m', metodoRegistro: null }));
+    await expect(repo.getByEventId('evt_m')).resolves.toMatchObject({ metodoRegistro: null });
   });
 
   it('roundtrips null employeeId/codigo and lastError', async () => {

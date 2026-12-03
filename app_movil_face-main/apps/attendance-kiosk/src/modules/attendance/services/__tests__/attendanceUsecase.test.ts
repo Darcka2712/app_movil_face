@@ -90,6 +90,30 @@ describe('recordAttendance', () => {
     await db.close();
   });
 
+  it('carries metodo_registro into the enqueued event', async () => {
+    const { deps, db, engine } = await makeSetup();
+    const enqueue = jest.spyOn(engine, 'enqueue');
+
+    await recordAttendance(deps, 'emp001', 'qr');
+
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ metodoRegistro: 'qr' }),
+    );
+    await db.close();
+  });
+
+  it('default metodo es manual cuando no se declara', async () => {
+    const { deps, db, engine } = await makeSetup();
+    const enqueue = jest.spyOn(engine, 'enqueue');
+
+    await recordAttendance(deps, 'emp001');
+
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ metodoRegistro: 'manual' }),
+    );
+    await db.close();
+  });
+
   it('second scan same day enqueues EXIT', async () => {
     const { deps, db, engine } = await makeSetup();
     const enqueue = jest.spyOn(engine, 'enqueue');

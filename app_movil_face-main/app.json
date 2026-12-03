@@ -5,13 +5,14 @@
     "version": "0.1.0",
     "sdkVersion": "58.0.0",
     "platforms": ["ios", "android"],
-    "main": "./apps/attendance-kiosk/App.tsx",
+    "scheme": "faceattendance",
     "android": {
       "package": "com.facenexus.attendance",
       "versionCode": 1,
       "permissions": ["CAMERA", "INTERNET", "ACCESS_NETWORK_STATE"]
     },
     "plugins": [
+      ["expo-router", { "root": "./apps/attendance-kiosk/app" }],
       [
         "expo-camera",
         {

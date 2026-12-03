@@ -10,6 +10,7 @@ interface AttendanceRow {
   device_id: string;
   event_type: 'ENTRY' | 'EXIT';
   occurred_at: string;
+  metodo_registro: 'manual' | 'tarjeta' | 'qr' | 'biometrico' | null;
   sync_status: SyncStatus;
   attempt_count: number;
   last_error?: string;
@@ -23,6 +24,7 @@ function toEvent(row: AttendanceRow): AttendanceEvent {
     deviceId: row.device_id,
     eventType: row.event_type,
     occurredAt: row.occurred_at,
+    metodoRegistro: row.metodo_registro ?? null,
     syncStatus: row.sync_status,
     attemptCount: row.attempt_count,
     ...(row.last_error !== undefined && row.last_error !== null
@@ -41,6 +43,7 @@ export function createAttendanceRepository(db: Database): AttendanceRepository {
         device_id: event.deviceId,
         event_type: event.eventType,
         occurred_at: event.occurredAt,
+        metodo_registro: event.metodoRegistro ?? null,
         sync_status: event.syncStatus,
         attempt_count: event.attemptCount,
         last_error: event.lastError ?? null,

@@ -18,9 +18,11 @@ Failure: { success: false, error?, message, timestamp? }
 | Method | Path | Permission | Body |
 |--------|------|------------|------|
 | GET | /device/empleados | empleados READ | — |
-| POST | /device/entrada | asistencia CREATE | XOR id_empleado|codigo + optional timestamp |
+| POST | /device/entrada | asistencia CREATE | XOR id_empleado\|codigo + optional timestamp + optional metodo_registro (manual\|tarjeta\|qr\|biometrico) |
 | POST | /device/salida | asistencia CREATE | same |
-| POST | /device/sync | asistencia CREATE (batch, offline) | X-Device-Key; body { events: [{ eventId, employeeId?, codigo?, eventType, occurredAt, deviceId }] } max 100. Dedupe por eventId estable. Responde { results: [{ eventId, status, serverRecordId?, errorCode?, message? }] }.
+| POST | /device/sync | asistencia CREATE (batch, offline) | X-Device-Key; body { events: [{ eventId, employeeId?, codigo?, eventType, occurredAt, deviceId, metodo_registro? }] } max 100. Dedupe por eventId estable. Responde { results: [{ eventId, status, serverRecordId?, errorCode?, message? }] }. |
+
+Origin/method split (mig 377): `asistencia.origen_registro` ∈ dashboard|dispositivo (server-set); `metodo_registro` = real method (qr/manual/biometrico/tarjeta, NULL=unknown in legacy). Device punches set origen=dispositivo. See ADR-017.
 
 Note: routes are flat under `/device/*` (asistenciaRouter mounted without subpath). Backend swagger comments saying `/device/asistencia/*` are stale.
 

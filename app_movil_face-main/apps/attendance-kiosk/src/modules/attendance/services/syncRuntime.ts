@@ -10,7 +10,7 @@ import {
   createAttendanceRepository,
   createMemoryConnectivity,
   createNetInfoConnectivity,
-  createSingleEventTransport,
+  createProposedBatchTransport,
   createSyncQueue,
   type Connectivity,
 } from '@face/offline-sync';
@@ -35,7 +35,7 @@ export interface SyncRuntimeOptions {
 export function createSyncRuntime(opts: SyncRuntimeOptions): SyncRuntime {
   const repo = createAttendanceRepository(opts.database);
   const queue = createSyncQueue(opts.database);
-  const transport = createSingleEventTransport(opts.client, opts.deviceId);
+  const transport = createProposedBatchTransport(opts.client, opts.deviceId);
   const engine = new SyncEngine(
     repo,
     queue,

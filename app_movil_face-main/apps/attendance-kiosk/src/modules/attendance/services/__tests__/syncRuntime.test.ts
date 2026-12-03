@@ -46,6 +46,7 @@ function newEvent() {
     deviceId: 'kiosk',
     eventType: 'ENTRY' as const,
     occurredAt: '2026-11-18T09:59:00.000Z',
+    metodoRegistro: 'qr' as const,
   };
 }
 
@@ -56,12 +57,21 @@ describe('createSyncRuntime', () => {
     global.fetch = originalFetch;
   });
 
-  it('enqueue + syncNow marks event SYNCED via real 201 response', async () => {
+  it('enqueue + syncNow marks event SYNCED via batch POST /device/sync', async () => {
     const db = await makeDb();
     const { runtime, fetchMock } = makeRuntime(db, true);
 
     await runtime.engine.enqueue(newEvent());
     await expect(runtime.getPendingCount()).resolves.toBe(1);
+    const [enqueued] = await db.select<{ event_id: string }>('attendance_events');
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        data: { results: [{ eventId: enqueued.event_id, status: 'SYNCED', serverRecordId: 55 }] },
+      }),
+    });
 
     await runtime.syncNow();
 
@@ -70,8 +80,15 @@ describe('createSyncRuntime', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.sync_status).toBe('SYNCED');
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url] = fetchMock.mock.calls[0] as [string];
-    expect(url).toBe(`${BASE_URL}/device/entrada`);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${BASE_URL}/device/sync`);
+    const body = JSON.parse(init.body as string) as { events: Array<Record<string, unknown>> };
+    expect(body.events).toHaveLength(1);
+    expect(body.events[0]).toMatchObject({
+      eventId: enqueued.event_id,
+      employeeId: 42,
+      deviceId: 'kiosk',
+    });
   });
 
   it('offline connectivity: syncNow no-ops, event stays PENDING', async () => {

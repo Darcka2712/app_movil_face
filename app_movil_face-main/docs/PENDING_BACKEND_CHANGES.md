@@ -126,4 +126,4 @@ Mientras el backend original no aplique la migración 322, el kiosk sigue drenan
 | P4 | Runbook Android | No | Hecho en app-movil |
 | P5 | Refresh body | Solo Workforce silent refresh | Requiere aprobación auth |
 | P6 | JDK/SDK | Sí para build real | Instalación máquina |
-| P7 | Sync batch | Sí para sync live offline | Requiere diseño + aprobación |
+| P7 | Sync batch | No — implementado 2026-12-01 | Hecho: `POST /device/sync` + kiosk conectado |

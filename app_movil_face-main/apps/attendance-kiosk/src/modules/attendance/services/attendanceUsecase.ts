@@ -1,4 +1,4 @@
-import { localDateKey, type SyncEngine } from '@face/offline-sync';
+import { localDateKey, type AttendanceMethod, type SyncEngine } from '@face/offline-sync';
 import type { EmployeeCache } from './employeeCache';
 
 export type AttendanceOutcome =
@@ -18,6 +18,7 @@ export interface AttendanceDeps {
 export async function recordAttendance(
   deps: AttendanceDeps,
   rawCodigo: string,
+  metodo: AttendanceMethod = 'manual',
 ): Promise<AttendanceOutcome> {
   const codigo = rawCodigo.trim().toUpperCase();
   const employee = codigo ? await deps.cache.findByCodigo(codigo) : null;
@@ -54,6 +55,7 @@ export async function recordAttendance(
       deviceId: 'kiosk',
       eventType,
       occurredAt: now.toISOString(),
+      metodoRegistro: metodo,
     });
   } catch {
     return {

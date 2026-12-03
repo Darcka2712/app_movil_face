@@ -4,16 +4,17 @@ import { EmployeeCache, syncEmployeeCache } from './employeeCache';
 import { getKioskSyncRuntime, type SyncRuntime } from './syncRuntime';
 
 export interface AttendanceRuntime {
-  record(codigo: string): Promise<AttendanceOutcome>;
+  record(codigo: string, metodo?: 'manual' | 'tarjeta' | 'qr' | 'biometrico'): Promise<AttendanceOutcome>;
 }
 
 export function createAttendanceRuntime(sync: SyncRuntime): AttendanceRuntime {
   const cache = new EmployeeCache(sync.database);
   return {
-    record: (codigo: string) =>
+    record: (codigo: string, metodo: 'manual' | 'tarjeta' | 'qr' | 'biometrico' = 'manual') =>
       recordAttendance(
         { cache, engine: sync.engine, now: () => new Date() },
         codigo,
+        metodo,
       ),
   };
 }

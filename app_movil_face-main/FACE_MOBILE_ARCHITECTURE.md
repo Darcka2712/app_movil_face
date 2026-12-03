@@ -19,11 +19,12 @@ Construir FACE Mobile Platform: una plataforma de aplicaciones móviles empresar
 
 Aplicaciones previstas:
 
-1. **FACE Attendance Kiosk:** asistencia desde tablet Android fija.
-2. **FACE Workforce:** asistencia mediante cámara/lector físico y captura de producción de empleados.
-3. **FACE Inventory:** recepción, identificación, etiquetado y movimientos de almacén.
+1. **FACE Attendance Kiosk:** asistencia desde tablet Android fija. **MVP actual.**
+2. **FACE Workforce:** asistencia y/o captura de producción en una sola app (según `tipo_registro` del dispositivo), entrada por scanner/QR. Fase 5.
+3. **FACE Inventory:** recepción, identificación, etiquetado y movimientos de almacén. **Pendiente** hasta crear el módulo de almacén en el backend que vaya a consumir.
+4. **FACE Asistencia Facial:** asistencia solo por reconocimiento facial, app independiente del kiosk QR. Post-MVP (ADR-016).
 
-La primera entrega debe priorizar la fundación compartida y el MVP de Attendance Kiosk. No se debe intentar construir las tres aplicaciones completas simultáneamente.
+La primera entrega debe priorizar la fundación compartida y el MVP de Attendance Kiosk. No se debe intentar construir todas las aplicaciones completas simultáneamente.
 
 ## 2. Decisiones tecnológicas
 

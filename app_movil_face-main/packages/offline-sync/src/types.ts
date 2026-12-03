@@ -1,5 +1,7 @@
 import type { SyncStatus } from '@face/shared-types';
 
+export type AttendanceMethod = 'manual' | 'tarjeta' | 'qr' | 'biometrico';
+
 export interface AttendanceEvent {
   eventId: string;
   employeeId: number | null;
@@ -7,6 +9,7 @@ export interface AttendanceEvent {
   deviceId: string;
   eventType: 'ENTRY' | 'EXIT';
   occurredAt: string;
+  metodoRegistro: AttendanceMethod | null;
   syncStatus: SyncStatus;
   attemptCount: number;
   lastError?: string;
