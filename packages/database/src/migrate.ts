@@ -1,5 +1,6 @@
 import { migration001 } from './migrations/001_init';
 import { migration002 } from './migrations/002_attendance_metodo_registro';
+import { migration003 } from './migrations/003_workforce_offline';
 import type { Database, Migration } from './types';
 
 const CREATE_MIGRATIONS_TABLE =
@@ -7,7 +8,7 @@ const CREATE_MIGRATIONS_TABLE =
 
 export async function migrate(
   db: Database,
-  migrations: readonly Migration[] = [migration001, migration002],
+  migrations: readonly Migration[] = [migration001, migration002, migration003],
 ): Promise<string[]> {
   await db.exec(CREATE_MIGRATIONS_TABLE);
   const applied = await db.select<{ id: string }>('schema_migrations');
