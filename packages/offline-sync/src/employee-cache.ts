@@ -60,6 +60,15 @@ export class EmployeeCache {
   async listAll(): Promise<EmployeeCacheEntry[]> {
     return await this.db.select<EmployeeCacheEntry>('employees_cache');
   }
+
+  /** Vacía la caché de empleados (limpieza desde Configuraciones); devuelve cuántos borró. */
+  async clear(): Promise<number> {
+    const rows = await this.db.select<{ id_empleado: number }>('employees_cache');
+    for (const r of rows) {
+      await this.db.delete('employees_cache', { id_empleado: r.id_empleado });
+    }
+    return rows.length;
+  }
 }
 
 /** Descarga mínima de empleados del device (X-Device-Key) y la deja en caché. */

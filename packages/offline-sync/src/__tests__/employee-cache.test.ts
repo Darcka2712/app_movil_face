@@ -59,6 +59,20 @@ describe('EmployeeCache', () => {
     await expect(cache.count()).resolves.toBe(1);
   });
 
+  it('clear elimina todos los empleados cacheados y devuelve el conteo', async () => {
+    await cache.refreshFromServer([entry]);
+    await cache.refreshFromServer([
+      { ...entry, id_empleado: 11, codigo_empleado: 'EMP002' },
+    ]);
+
+    const cleared = await cache.clear();
+
+    expect(cleared).toBe(2);
+    await expect(cache.count()).resolves.toBe(0);
+    const rows = await db.select<EmployeeCacheEntry>('employees_cache');
+    expect(rows).toHaveLength(0);
+  });
+
   it('refreshFromServer with empty list is a no-op returning 0', async () => {
     await cache.refreshFromServer([entry]);
     await expect(cache.refreshFromServer([])).resolves.toBe(0);

@@ -23,4 +23,17 @@ export class CatalogCache {
     if (rows.length === 0) return null;
     return JSON.parse(rows[0].payload) as T;
   }
+
+  /** Borra las claves que no estén en `preserve`; devuelve cuántas borró. */
+  async clear(preserve: string[]): Promise<number> {
+    const rows = await this.db.select<{ key: string }>('device_cache');
+    let borradas = 0;
+    for (const r of rows) {
+      if (!preserve.includes(r.key)) {
+        await this.db.delete('device_cache', { key: r.key });
+        borradas++;
+      }
+    }
+    return borradas;
+  }
 }

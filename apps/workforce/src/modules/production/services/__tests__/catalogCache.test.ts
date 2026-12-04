@@ -43,4 +43,28 @@ describe('CatalogCache (catálogos offline)', () => {
     const rows = await db.select('device_cache');
     expect(rows).toHaveLength(1);
   });
+
+  it('clear borra solo las claves no preservadas y devuelve el conteo', async () => {
+    await cache.set('info', { tipo_registro: 'ambos' });
+    await cache.set('items', [1]);
+    await cache.set('lectores_permitidos', 'ambos');
+    await cache.set('lector_modo', 'colectora');
+    await cache.set('cantidad_por_escaneo', 5);
+    await cache.set('sectores:27', [9]);
+
+    const borradas = await cache.clear([
+      'info',
+      'lectores_permitidos',
+      'lector_modo',
+      'cantidad_por_escaneo',
+    ]);
+
+    expect(borradas).toBe(2);
+    await expect(cache.get('items')).resolves.toBeNull();
+    await expect(cache.get('sectores:27')).resolves.toBeNull();
+    await expect(cache.get('info')).resolves.toEqual({ tipo_registro: 'ambos' });
+    await expect(cache.get('lectores_permitidos')).resolves.toBe('ambos');
+    await expect(cache.get('lector_modo')).resolves.toBe('colectora');
+    await expect(cache.get('cantidad_por_escaneo')).resolves.toBe(5);
+  });
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { provisionDeviceKey, type ProvisionStatus } from '@face/auth';
-import { getDeviceKeyProvisioned, subscribeDeviceKey, getHttpClient } from '../src/config/client';
+import { getDeviceKeyProvisioned, subscribeDeviceKey, getHttpClient, getCredentials, setDeviceKeyCache } from '../src/config/client';
 import { workforceProvisionDeps } from '../src/config/provision';
 import {
   createCameraScanner,
@@ -81,6 +81,10 @@ export default function Home() {
   const [cantidadPorEscaneo, setCantidadPorEscaneo] = useState(1);
   const [lectoresPermitidos, setLectoresPermitidos] = useState<LectorPermitido | null>(null);
   const [lectorModo, setLectorModo] = useState<LectorModo | null>(null);
+  const [settingsVisible, setSettingsVisible] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [cfgMsg, setCfgMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   const api = createProductionApi(getHttpClient());
   const attApi = createAttendanceApi(getHttpClient());
@@ -108,16 +112,16 @@ export default function Home() {
     }
   };
 
-  // misma cámara en ambos estados: sin key → QR de activación;
-  // asistencia → registra entrada/salida automáticamente;
-  // producción en modo escaneo → cada lectura captura N cajas; si no → rellena el código
-  const handleScan = (value: string) => {
-    if (!provisioned) {
-      void activate(value);
-      return;
-    }
+  // despacho único de una lectura (cámara o wedge de colectora):
+  // asistencia → registro automático; producción scan → N cajas; manual → envía el form
+  const dispatchScan = (value: string) => {
     if (verProduccion && prodModo === 'scan') {
       void onEscanear(value);
+      return;
+    }
+    if (verProduccion && prodModo === 'manual') {
+      if (value) setCodigo(value);
+      void onEnviar();
       return;
     }
     if (verAsistencia) {
@@ -126,6 +130,15 @@ export default function Home() {
       return;
     }
     setCodigo(value);
+  };
+
+  // misma cámara en ambos estados: sin key → QR de activación; con key → dispatchScan
+  const handleScan = (value: string) => {
+    if (!provisioned) {
+      void activate(value);
+      return;
+    }
+    dispatchScan(value);
   };
   const scanRef = useRef(handleScan);
   useEffect(() => {
@@ -386,6 +399,58 @@ export default function Home() {
     }
   };
 
+  const onElegirLector = async (m: LectorModo) => {
+    setLectorModo(m);
+    setCfgMsg(null);
+    try {
+      const db = await getWorkforceDb();
+      await new CatalogCache(db).set('lector_modo', m);
+    } catch {
+      // sin BD la preferencia vive en memoria esta sesión
+    }
+  };
+
+  const onCerrarSesion = async () => {
+    if (!confirmLogout) {
+      setConfirmLogout(true);
+      setConfirmClear(false);
+      return;
+    }
+    try {
+      await getCredentials().clearDeviceKey();
+      setDeviceKeyCache(null);
+      setSettingsVisible(false);
+      setConfirmLogout(false);
+    } catch {
+      setCfgMsg({ kind: 'error', text: 'No se pudo cerrar la sesión — intente de nuevo' });
+    }
+  };
+
+  const onLimpiarCache = async () => {
+    if (!confirmClear) {
+      setConfirmClear(true);
+      setConfirmLogout(false);
+      return;
+    }
+    try {
+      const db = await getWorkforceDb();
+      const borrados = await new EmployeeCache(db).clear();
+      await new CatalogCache(db).clear([
+        'info',
+        'lectores_permitidos',
+        'lector_modo',
+        'cantidad_por_escaneo',
+      ]);
+      setEmpleados([]);
+      setPendientes(await new ProductionQueue(db).pendingCount());
+      setCfgMsg({ kind: 'ok', text: `Caché limpia (${borrados} empleados) — toque Actualizar empleados` });
+    } catch {
+      setCfgMsg({ kind: 'error', text: 'No se pudo limpiar la caché' });
+    } finally {
+      setConfirmClear(false);
+    }
+  };
+
   const onSincronizar = async () => {
     if (sincronizando) return;
     setSincronizando(true);
@@ -461,6 +526,18 @@ export default function Home() {
   return (
     <View style={styles.root}>
       <View style={styles.header}>
+        <TouchableOpacity
+          testID="settings-toggle"
+          style={styles.gear}
+          onPress={() => {
+            setSettingsVisible((v) => !v);
+            setConfirmLogout(false);
+            setConfirmClear(false);
+            setCfgMsg(null);
+          }}
+        >
+          <Text style={styles.gearText}>⚙</Text>
+        </TouchableOpacity>
         <Text style={styles.title}>FACE Workforce</Text>
         <Text style={styles.subtitle}>
           {!provisioned
@@ -530,6 +607,68 @@ export default function Home() {
         </View>
       ) : (
       <ScrollView contentContainerStyle={[styles.container, styles.scrollContent]}>
+      {settingsVisible && (
+        <View style={styles.card} testID="settings-card">
+          <Text style={styles.step}>Configuraciones</Text>
+
+          <Text style={styles.hint}>Tipo de lector</Text>
+          {lectoresPermitidos === 'ambos' ? (
+            <View style={styles.miniToggle}>
+              <TouchableOpacity
+                testID="lector-camara"
+                style={[styles.miniBtn, lectorActivo === 'camara' && styles.miniBtnOn]}
+                onPress={() => void onElegirLector('camara')}
+              >
+                <Text style={[styles.miniText, lectorActivo === 'camara' && styles.miniTextOn]}>
+                  Cámara
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="lector-colectora"
+                style={[styles.miniBtn, lectorActivo === 'colectora' && styles.miniBtnOn]}
+                onPress={() => void onElegirLector('colectora')}
+              >
+                <Text style={[styles.miniText, lectorActivo === 'colectora' && styles.miniTextOn]}>
+                  Colectora
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <Text style={styles.hint}>
+              {lectoresPermitidos === null
+                ? 'Cámara (sin permiso del backend — se actualizará al conectar)'
+                : `Solo ${lectoresPermitidos === 'colectora' ? 'colectora' : 'cámara'} (asignado por administración)`}
+            </Text>
+          )}
+
+          <TouchableOpacity
+            testID="logout"
+            style={[styles.btnPrimary, confirmLogout && styles.btnDanger]}
+            onPress={() => void onCerrarSesion()}
+          >
+            <Text style={styles.btnText}>
+              {confirmLogout ? 'Confirmar — cerrar sesión' : 'Cerrar sesión'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            testID="clear-cache"
+            style={[styles.btnPrimary, confirmClear && styles.btnDanger]}
+            onPress={() => void onLimpiarCache()}
+          >
+            <Text style={styles.btnText}>
+              {confirmClear ? 'Confirmar — limpiar caché (cola intacta)' : 'Limpiar caché'}
+            </Text>
+          </TouchableOpacity>
+
+          {cfgMsg && (
+            <Text testID="cfg-msg" style={cfgMsg.kind === 'ok' ? styles.ok : styles.error}>
+              {cfgMsg.text}
+            </Text>
+          )}
+        </View>
+      )}
+
       <View style={styles.card} testID="pendientes-card">
         <View style={styles.stepRow}>
           <Text style={styles.step}>Estado de sincronización</Text>
@@ -564,6 +703,8 @@ export default function Home() {
             autoCapitalize="characters"
             autoCorrect={false}
             maxLength={30}
+            returnKeyType="done"
+            onSubmitEditing={() => void dispatchScan(codigo.trim())}
           />
         </View>
         <View style={styles.stepRow}>
@@ -958,6 +1099,19 @@ const styles = StyleSheet.create({
   miniText: { color: '#8a8a98', fontSize: 12, fontWeight: '700' },
   miniTextOn: { color: '#a7f3d0' },
   qtyRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  gear: {
+    alignSelf: 'flex-end',
+    padding: 8,
+    borderRadius: 10,
+    backgroundColor: '#141419',
+    borderWidth: 1,
+    borderColor: '#262631',
+  },
+  gearText: { fontSize: 18, color: '#e8e8ec' },
+  btnDanger: {
+    backgroundColor: '#7f1d1d',
+    borderColor: '#b91c1c',
+  },
   btnPrimary: {
     height: 56,
     borderRadius: 10,
