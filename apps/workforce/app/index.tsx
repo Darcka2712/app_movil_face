@@ -105,6 +105,7 @@ export default function Home() {
   };
 
   // misma cámara en ambos estados: sin key → QR de activación;
+  // asistencia → registra entrada/salida automáticamente;
   // producción en modo escaneo → cada lectura captura N cajas; si no → rellena el código
   const handleScan = (value: string) => {
     if (!provisioned) {
@@ -113,6 +114,11 @@ export default function Home() {
     }
     if (verProduccion && prodModo === 'scan') {
       void onEscanear(value);
+      return;
+    }
+    if (verAsistencia) {
+      setCodigo(value);
+      void onMarcarAsistencia(value);
       return;
     }
     setCodigo(value);
@@ -261,8 +267,9 @@ export default function Home() {
     cantidad: Number(cantidad),
   };
 
-  const onMarcarAsistencia = async () => {
-    const cod = codigo.trim();
+  // codOverride: el escaneo llama con el código leído (el estado `codigo` aún no se actualizó)
+  const onMarcarAsistencia = async (codOverride?: string) => {
+    const cod = (codOverride ?? codigo).trim();
     if (marcando || !cod) return;
     setMarcando(true);
     try {
