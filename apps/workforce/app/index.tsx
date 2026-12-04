@@ -30,6 +30,7 @@ import { CatalogCache } from '../src/modules/production/services/catalogCache';
 import { drainProduction } from '../src/modules/production/services/sync';
 import { evaluateCapture } from '../src/modules/production/services/captureFlow';
 import { resuelveModos, type ModoCaptura } from '../src/config/modos';
+import { resolveLectorMode, type LectorPermitido, type LectorModo } from '../src/config/lector';
 
 const CAMERA_FORMATS: Array<'qr' | 'code128' | 'ean13'> = ['qr', 'code128', 'ean13'];
 const SCAN_DEDUPE_MS = 1500;
@@ -78,6 +79,8 @@ export default function Home() {
   const [prodModo, setProdModo] = useState<'scan' | 'manual'>('scan');
   const [qtyConfigVisible, setQtyConfigVisible] = useState(false);
   const [cantidadPorEscaneo, setCantidadPorEscaneo] = useState(1);
+  const [lectoresPermitidos, setLectoresPermitidos] = useState<LectorPermitido | null>(null);
+  const [lectorModo, setLectorModo] = useState<LectorModo | null>(null);
 
   const api = createProductionApi(getHttpClient());
   const attApi = createAttendanceApi(getHttpClient());
@@ -86,6 +89,7 @@ export default function Home() {
   const esProduccion = tipoRegistro === 'produccion' || tipoRegistro === 'ambos';
   const verAsistencia = secciones.verAsistencia && esAsistencia;
   const verProduccion = secciones.verProduccion && esProduccion;
+  const lectorActivo = resolveLectorMode(lectoresPermitidos, lectorModo);
 
   const activate = async (key: string) => {
     if (activating || !key.trim()) return;
@@ -164,13 +168,22 @@ export default function Home() {
       if (active && typeof qtyGuardada === 'number' && qtyGuardada > 0) {
         setCantidadPorEscaneo(qtyGuardada);
       }
+      const permisoCache = await new CatalogCache(db).get<LectorPermitido>('lectores_permitidos');
+      if (active && permisoCache) setLectoresPermitidos(permisoCache);
+      const modoCache = await new CatalogCache(db).get<LectorModo>('lector_modo');
+      if (active && modoCache) setLectorModo(modoCache);
       try {
         const info = await getHttpClient().get<{
           tipo_registro: string;
+          lectores_permitidos?: LectorPermitido;
           asignaciones: Array<{ tipo: string; id: number }>;
         }>('/device/info', { device: true });
         if (!active) return;
         setTipoRegistro(info.tipo_registro);
+        if (info.lectores_permitidos) {
+          setLectoresPermitidos(info.lectores_permitidos);
+          await new CatalogCache(db).set('lectores_permitidos', info.lectores_permitidos);
+        }
         const prodAreas = info.asignaciones
           .filter(a => a.tipo === 'area_produccion')
           .map(a => a.id);
@@ -459,7 +472,7 @@ export default function Home() {
                 : 'Asistencia'}
         </Text>
 
-        {cameraBlocks}
+        {lectorActivo === 'camara' && cameraBlocks}
 
         {secciones.mostrarSelector && (
           <View style={styles.segment} testID="modo-selector">
