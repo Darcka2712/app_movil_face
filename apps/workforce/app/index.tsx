@@ -478,36 +478,41 @@ export default function Home() {
     );
   }
 
+  // CameraView (expo-camera) no renderiza preview dentro de ScrollView en Android:
+  // header fijo fuera del scroll, cards scrolleables debajo.
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>FACE Workforce</Text>
-      <Text style={styles.subtitle}>
-        {secciones.mostrarSelector
-          ? 'Asistencia y Producción'
-          : esProduccion
-            ? 'Captura de producción'
-            : 'Asistencia'}
-      </Text>
+    <View style={styles.root}>
+      <View style={styles.header}>
+        <Text style={styles.title}>FACE Workforce</Text>
+        <Text style={styles.subtitle}>
+          {secciones.mostrarSelector
+            ? 'Asistencia y Producción'
+            : esProduccion
+              ? 'Captura de producción'
+              : 'Asistencia'}
+        </Text>
 
-      {secciones.mostrarSelector && (
-        <View style={styles.segment} testID="modo-selector">
-          {(['asistencia', 'produccion'] as const).map((m) => (
-            <TouchableOpacity
-              key={m}
-              testID={`modo-${m}`}
-              style={[styles.segmentBtn, modo === m && styles.segmentBtnOn]}
-              onPress={() => setModo(m)}
-            >
-              <Text style={[styles.segmentText, modo === m && styles.segmentTextOn]}>
-                {m === 'asistencia' ? 'Asistencia' : 'Producción'}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
+        {secciones.mostrarSelector && (
+          <View style={styles.segment} testID="modo-selector">
+            {(['asistencia', 'produccion'] as const).map((m) => (
+              <TouchableOpacity
+                key={m}
+                testID={`modo-${m}`}
+                style={[styles.segmentBtn, modo === m && styles.segmentBtnOn]}
+                onPress={() => setModo(m)}
+              >
+                <Text style={[styles.segmentText, modo === m && styles.segmentTextOn]}>
+                  {m === 'asistencia' ? 'Asistencia' : 'Producción'}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
 
-      {cameraBlocks}
+        {cameraBlocks}
+      </View>
 
+      <ScrollView contentContainerStyle={[styles.container, styles.scrollContent]}>
       <View style={styles.card} testID="pendientes-card">
         <View style={styles.stepRow}>
           <Text style={styles.step}>Estado de sincronización</Text>
@@ -776,11 +781,27 @@ export default function Home() {
           )}
         </View>
       )}
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#0a0a0c',
+  },
+  header: {
+    alignItems: 'center',
+    paddingTop: 24,
+    paddingHorizontal: 24,
+    paddingBottom: 4,
+    gap: 14,
+  },
+  scrollContent: {
+    flexGrow: 0,
+    paddingTop: 10,
+  },
   container: {
     flexGrow: 1,
     alignItems: 'center',
