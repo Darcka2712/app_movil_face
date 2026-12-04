@@ -10,7 +10,7 @@
 | `GET`  | `/api/v1/uploads/empleado/:id_empleado/foto` | mismo cliente | sirve la foto como imagen inline |
 | `GET`  | `/api/v1/uploads/:id` | `@/core/api/client` (blob + Bearer) | thumbnail de la lista de credenciales |
 
-- Permisos: subida requiere `uploads:CREATE` **y** `empleados:UPDATE`; descarga `uploads:READ` + acceso al empleado.
+- Permisos subida (`POST /empleado/:id_empleado/foto`, `uploads.routes.js:104`): `permissionMiddleware('uploads','CREATE')` → `checkModulo('EMPLEADOS')` (activación del módulo para la empresa, **no** un grant de rol) → `uploadMiddleware()`. No se exige `empleados:UPDATE` (el comentario Swagger dice eso, el código no lo enforcea). Descarga: `uploads:READ` + `checkModulo('EMPLEADOS')` + validación de scope del empleado.
 - El valor de la columna **no es una URL**: es un identificador o una ruta relativa.
 
 ## Los 2 formatos históricos de `empleados.foto_empleado`
