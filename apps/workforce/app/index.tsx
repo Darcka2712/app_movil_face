@@ -93,7 +93,9 @@ export default function Home() {
   const esProduccion = tipoRegistro === 'produccion' || tipoRegistro === 'ambos';
   const verAsistencia = secciones.verAsistencia && esAsistencia;
   const verProduccion = secciones.verProduccion && esProduccion;
-  const lectorActivo = resolveLectorMode(lectoresPermitidos, lectorModo);
+  const lectorActivo = provisioned
+    ? resolveLectorMode(lectoresPermitidos, lectorModo)
+    : 'camara'; // la pantalla de activación SIEMPRE necesita la cámara (QR de la key)
 
   const activate = async (key: string) => {
     if (activating || !key.trim()) return;
@@ -121,7 +123,7 @@ export default function Home() {
     }
     if (verProduccion && prodModo === 'manual') {
       if (value) setCodigo(value);
-      void onEnviar();
+      void onEnviar(value);
       return;
     }
     if (verAsistencia) {
@@ -369,11 +371,17 @@ export default function Home() {
     }
   };
 
-  const onEnviar = async () => {
-    if (sending || !puedeEnviar(flowState) || idSector == null || idItem == null) return;
+  const onEnviar = async (codOverride?: string) => {
+    // codOverride: escaneo/wedge envía el código leído sin esperar el re-render de `codigo`
+    const estado = codOverride != null ? { ...flowState, codigo: codOverride } : flowState;
+    if (sending || idSector == null || idItem == null) return;
+    if (!puedeEnviar(estado)) {
+      setMsg({ kind: 'error', text: mensajeFalta(estado) ?? 'Complete la cascada antes de registrar' });
+      return;
+    }
     setSending(true);
     try {
-      await encolarCaptura(flowState);
+      await encolarCaptura(estado);
       setIdSector(null);
       setCultivos([]);
       setIdCultivo(null);
