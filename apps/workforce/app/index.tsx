@@ -96,6 +96,8 @@ export default function Home() {
   const lectorActivo = provisioned
     ? resolveLectorMode(lectoresPermitidos, lectorModo)
     : 'camara'; // la pantalla de activación SIEMPRE necesita la cámara (QR de la key)
+  // banner visible junto a la cámara: prioriza el resultado del escaneo
+  const feedback = attMsg ?? msg ?? cfgMsg ?? empMsg;
 
   const activate = async (key: string) => {
     if (activating || !key.trim()) return;
@@ -146,6 +148,18 @@ export default function Home() {
   useEffect(() => {
     scanRef.current = handleScan;
   });
+
+  // el banner se auto-limpia para no dejar resultados viejos en pantalla
+  useEffect(() => {
+    if (!feedback) return;
+    const t = setTimeout(() => {
+      if (attMsg) setAttMsg(null);
+      else if (msg) setMsg(null);
+      else if (cfgMsg) setCfgMsg(null);
+      else setEmpMsg(null);
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [feedback, attMsg, msg, cfgMsg, empMsg]);
 
   useEffect(() => {
     let active = true;
@@ -560,6 +574,15 @@ export default function Home() {
         </Text>
 
         {lectorActivo === 'camara' && cameraBlocks}
+
+        {feedback && (
+          <View
+            style={[styles.banner, feedback.kind === 'ok' ? styles.bannerOk : styles.bannerErr]}
+            testID="feedback-banner"
+          >
+            <Text style={styles.bannerText}>{feedback.text}</Text>
+          </View>
+        )}
 
         {secciones.mostrarSelector && (
           <View style={styles.segment} testID="modo-selector">
@@ -1122,6 +1145,28 @@ const styles = StyleSheet.create({
   btnDanger: {
     backgroundColor: '#7f1d1d',
     borderColor: '#b91c1c',
+  },
+  banner: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  bannerOk: {
+    backgroundColor: '#064e3b',
+    borderColor: '#10b981',
+  },
+  bannerErr: {
+    backgroundColor: '#450a0a',
+    borderColor: '#ef4444',
+  },
+  bannerText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '800',
+    textAlign: 'center',
   },
   btnPrimary: {
     height: 56,
