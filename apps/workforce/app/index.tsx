@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { HttpError, NetworkError } from '@face/api-client';
 import { provisionDeviceKey, type ProvisionStatus } from '@face/auth';
 import { getDeviceKeyProvisioned, subscribeDeviceKey, getHttpClient, getCredentials, setDeviceKeyCache } from '../src/config/client';
 import { workforceProvisionDeps } from '../src/config/provision';
@@ -328,8 +329,21 @@ export default function Home() {
       });
       setCodigo('');
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'No se pudo registrar — sin conexión';
+      let message: string;
+      if (err instanceof NetworkError) {
+        message = 'Sin conexión — no se pudo registrar la asistencia';
+      } else if (err instanceof HttpError) {
+        message =
+          err.status === 404
+            ? 'Empleado no encontrado — verifique el código o toque "Actualizar"'
+            : err.status === 409
+              ? err.message
+              : `Error del servidor (${err.status}): ${err.message}`;
+      } else if (err instanceof Error && err.message) {
+        message = err.message;
+      } else {
+        message = 'No se pudo registrar — intente de nuevo';
+      }
       setAttMsg({ kind: 'error', text: message });
     } finally {
       setMarcando(false);
