@@ -74,9 +74,18 @@ export default function Home() {
   // ——— cámara ———
   const [scanner, setScanner] = useState<CameraScannerService | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
+  const [attManual, setAttManual] = useState(false);
+  const [prodModo, setProdModo] = useState<'scan' | 'manual'>('scan');
+  const [qtyConfigVisible, setQtyConfigVisible] = useState(false);
+  const [cantidadPorEscaneo, setCantidadPorEscaneo] = useState(1);
 
   const api = createProductionApi(getHttpClient());
   const attApi = createAttendanceApi(getHttpClient());
+  const secciones = resuelveModos(tipoRegistro, modo);
+  const esAsistencia = tipoRegistro === 'asistencia' || tipoRegistro === 'ambos';
+  const esProduccion = tipoRegistro === 'produccion' || tipoRegistro === 'ambos';
+  const verAsistencia = secciones.verAsistencia && esAsistencia;
+  const verProduccion = secciones.verProduccion && esProduccion;
 
   const activate = async (key: string) => {
     if (activating || !key.trim()) return;
@@ -95,10 +104,18 @@ export default function Home() {
     }
   };
 
-  // misma cámara en ambos estados: sin key → QR de activación; con key → credencial del empleado
+  // misma cámara en ambos estados: sin key → QR de activación;
+  // producción en modo escaneo → cada lectura captura N cajas; si no → rellena el código
   const handleScan = (value: string) => {
-    if (!provisioned) void activate(value);
-    else setCodigo(value);
+    if (!provisioned) {
+      void activate(value);
+      return;
+    }
+    if (verProduccion && prodModo === 'scan') {
+      void onEscanear(value);
+      return;
+    }
+    setCodigo(value);
   };
   const scanRef = useRef(handleScan);
   useEffect(() => {
@@ -137,6 +154,10 @@ export default function Home() {
       const db = await getWorkforceDb();
       if (!active) return;
       setPendientes(await new ProductionQueue(db).pendingCount());
+      const qtyGuardada = await new CatalogCache(db).get<number>('cantidad_por_escaneo');
+      if (active && typeof qtyGuardada === 'number' && qtyGuardada > 0) {
+        setCantidadPorEscaneo(qtyGuardada);
+      }
       try {
         const info = await getHttpClient().get<{
           tipo_registro: string;
@@ -266,53 +287,82 @@ export default function Home() {
     }
   };
 
+  // encolado compartido: manual (cantidad escrita) y escaneo (cantidad por lectura)
+  const encolarCaptura = async (estado: typeof flowState) => {
+    const db = await getWorkforceDb();
+    const empleado = await new EmployeeCache(db).findByCodigo(estado.codigo.trim());
+    const gate = evaluateCapture(estado.codigo, empleado);
+    if (!gate.ok) {
+      setMsg({ kind: 'error', text: gate.message });
+      return;
+    }
+    await new ProductionQueue(db).enqueue({
+      eventId: crypto.randomUUID(),
+      codigo: estado.codigo.trim(),
+      idSector: estado.idSector ?? 0,
+      idCultivo: estado.idCultivo,
+      idItem: estado.idItem ?? 0,
+      cantidad: estado.cantidad,
+      occurredAt: new Date().toISOString(),
+    });
+    setMsg({ kind: 'ok', text: 'Guardado en dispositivo — pendiente de sincronización' });
+
+    const res = await drainProduction(db);
+    const pend = await new ProductionQueue(db).pendingCount();
+    setPendientes(pend);
+    if (res.synced > 0 || res.rejected > 0) {
+      setMsg(
+        res.rejected > 0
+          ? { kind: 'error', text: `Sincronizado ${res.synced} — ${res.rejected} rechazado(s), revise Estado` }
+          : { kind: 'ok', text: `Sincronizado ✓ (${res.synced})` },
+      );
+    }
+  };
+
+  const onEscanear = async (cod: string) => {
+    if (sending) return;
+    const estadoScan = { ...flowState, codigo: cod, cantidad: cantidadPorEscaneo };
+    if (!puedeEnviar(estadoScan)) {
+      setMsg({ kind: 'error', text: mensajeFalta(estadoScan) ?? 'Complete la cascada antes de escanear' });
+      return;
+    }
+    setSending(true);
+    try {
+      await encolarCaptura(estadoScan);
+    } catch (err) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : 'No se pudo guardar' });
+    } finally {
+      setSending(false);
+    }
+  };
+
   const onEnviar = async () => {
     if (sending || !puedeEnviar(flowState) || idSector == null || idItem == null) return;
     setSending(true);
     try {
-      const db = await getWorkforceDb();
-      // gate OFFLINE: el empleado debe estar en la caché local
-      const empleado = await new EmployeeCache(db).findByCodigo(codigo.trim());
-      const gate = evaluateCapture(codigo, empleado);
-      if (!gate.ok) {
-        setMsg({ kind: 'error', text: gate.message });
-        return;
-      }
-
-      // persist-before-confirm: el evento se guarda ANTES de cualquier red
-      await new ProductionQueue(db).enqueue({
-        eventId: crypto.randomUUID(),
-        codigo: codigo.trim(),
-        idSector,
-        idCultivo,
-        idItem,
-        cantidad: Number(cantidad),
-        occurredAt: new Date().toISOString(),
-      });
-      setMsg({ kind: 'ok', text: 'Guardado en dispositivo — pendiente de sincronización' });
+      await encolarCaptura(flowState);
       setIdSector(null);
       setCultivos([]);
       setIdCultivo(null);
       setIdItem(null);
       setCantidad('');
       setCodigo('');
-
-      // si hay red, drenaje inmediato (best-effort)
-      const res = await drainProduction(db);
-      const pend = await new ProductionQueue(db).pendingCount();
-      setPendientes(pend);
-      if (res.synced > 0 || res.rejected > 0) {
-        setMsg(
-          res.rejected > 0
-            ? { kind: 'error', text: `Sincronizado ${res.synced} — ${res.rejected} rechazado(s), revise Estado` }
-            : { kind: 'ok', text: `Sincronizado ✓ (${res.synced})` },
-        );
-      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'No se pudo guardar — intente de nuevo';
       setMsg({ kind: 'error', text: message });
     } finally {
       setSending(false);
+    }
+  };
+
+  const onGuardarCantidad = async (valor: string) => {
+    const n = Math.max(1, Number(valor.replace(/[^0-9]/g, '')) || 1);
+    setCantidadPorEscaneo(n);
+    try {
+      const db = await getWorkforceDb();
+      await new CatalogCache(db).set('cantidad_por_escaneo', n);
+    } catch {
+      // sin BD la configuración vive en memoria esta sesión
     }
   };
 
@@ -428,12 +478,6 @@ export default function Home() {
     );
   }
 
-  const esAsistencia = tipoRegistro === 'asistencia' || tipoRegistro === 'ambos';
-  const esProduccion = tipoRegistro === 'produccion' || tipoRegistro === 'ambos';
-  const secciones = resuelveModos(tipoRegistro, modo);
-  const verAsistencia = secciones.verAsistencia && esAsistencia;
-  const verProduccion = secciones.verProduccion && esProduccion;
-
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.title}>FACE Workforce</Text>
@@ -526,17 +570,42 @@ export default function Home() {
 
       {verAsistencia && (
         <View style={styles.card}>
-          <Text style={styles.step}>Asistencia</Text>
-          <TouchableOpacity
-            testID="marcar-asistencia"
-            style={[styles.btnPrimary, (marcando || !codigo.trim()) && styles.btnDisabled]}
-            onPress={() => void onMarcarAsistencia()}
-            disabled={marcando || !codigo.trim()}
-          >
-            <Text style={styles.btnText}>
-              {marcando ? 'Registrando…' : 'Marcar asistencia'}
-            </Text>
-          </TouchableOpacity>
+          <Text style={styles.step}>Asistencia con credencial</Text>
+          {!attManual ? (
+            <>
+              <Text style={styles.hint}>
+                Escanee la credencial del empleado con la cámara para registrar entrada o salida.
+              </Text>
+              <TouchableOpacity
+                testID="att-manual-toggle"
+                style={styles.linkBtn}
+                onPress={() => setAttManual(true)}
+              >
+                <Text style={styles.link}>¿Sin cámara? Registrar asistencia manual</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <Text style={styles.hint}>Use el campo Empleado (arriba) y marque la asistencia.</Text>
+              <TouchableOpacity
+                testID="marcar-asistencia"
+                style={[styles.btnPrimary, (marcando || !codigo.trim()) && styles.btnDisabled]}
+                onPress={() => void onMarcarAsistencia()}
+                disabled={marcando || !codigo.trim()}
+              >
+                <Text style={styles.btnText}>
+                  {marcando ? 'Registrando…' : 'Marcar asistencia'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="att-manual-hide"
+                style={styles.linkBtn}
+                onPress={() => setAttManual(false)}
+              >
+                <Text style={styles.link}>Ocultar registro manual</Text>
+              </TouchableOpacity>
+            </>
+          )}
           {attMsg && (
             <Text testID="att-msg" style={attMsg.kind === 'ok' ? styles.ok : styles.error}>
               {attMsg.text}
@@ -556,6 +625,24 @@ export default function Home() {
 
       {verProduccion && areas.length > 0 && (
         <View style={styles.card}>
+          <View style={styles.stepRow}>
+            <Text style={styles.step}>Producción</Text>
+            <View style={styles.miniToggle} testID="prod-modo">
+              {(['scan', 'manual'] as const).map((m) => (
+                <TouchableOpacity
+                  key={m}
+                  testID={`prod-${m}`}
+                  style={[styles.miniBtn, prodModo === m && styles.miniBtnOn]}
+                  onPress={() => setProdModo(m)}
+                >
+                  <Text style={[styles.miniText, prodModo === m && styles.miniTextOn]}>
+                    {m === 'scan' ? 'Escanear' : 'Manual'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
           <Text style={styles.step}>1. Área</Text>
           <View style={styles.chips}>
             {areas.map(id => (
@@ -622,29 +709,62 @@ export default function Home() {
             ))}
           </View>
 
-          <Text style={styles.step}>5. Cantidad</Text>
-          <View style={styles.inputRow}>
-            <TextInput
-              testID="cantidad-input"
-              style={[styles.input, styles.inputCant]}
-              value={cantidad}
-              onChangeText={setCantidad}
-              placeholder="Cantidad"
-              keyboardType="numeric"
-              maxLength={10}
-            />
-          </View>
+          {prodModo === 'scan' ? (
+            <>
+              <Text style={styles.hint} testID="scan-hint">
+                Escanee la credencial: cada lectura registra {cantidadPorEscaneo} caja(s) con la selección actual.
+              </Text>
+              <TouchableOpacity
+                testID="qty-toggle"
+                style={styles.linkBtn}
+                onPress={() => setQtyConfigVisible((v) => !v)}
+              >
+                <Text style={styles.link}>
+                  {qtyConfigVisible ? 'Ocultar configuración' : '⋯ configurar cantidad por escaneo'}
+                </Text>
+              </TouchableOpacity>
+              {qtyConfigVisible && (
+                <View style={styles.qtyRow}>
+                  <TextInput
+                    testID="qty-input"
+                    style={[styles.input, styles.inputCant]}
+                    defaultValue={String(cantidadPorEscaneo)}
+                    onEndEditing={(e) => void onGuardarCantidad(e.nativeEvent.text)}
+                    keyboardType="numeric"
+                    maxLength={4}
+                  />
+                  <Text style={styles.hint}>cajas por lectura</Text>
+                </View>
+              )}
+              {sending && <Text style={styles.hint}>Guardando…</Text>}
+            </>
+          ) : (
+            <>
+              <Text style={styles.step}>5. Cantidad</Text>
+              <View style={styles.inputRow}>
+                <TextInput
+                  testID="cantidad-input"
+                  style={[styles.input, styles.inputCant]}
+                  value={cantidad}
+                  onChangeText={setCantidad}
+                  placeholder="Cantidad"
+                  keyboardType="numeric"
+                  maxLength={10}
+                />
+              </View>
 
-          <TouchableOpacity
-            testID="enviar"
-            style={[styles.btnPrimary, (!puedeEnviar(flowState) || sending) && styles.btnDisabled]}
-            onPress={() => void onEnviar()}
-            disabled={!puedeEnviar(flowState) || sending}
-          >
-            <Text style={styles.btnText}>{sending ? 'Enviando…' : 'Registrar producción'}</Text>
-          </TouchableOpacity>
-          {mensajeFalta(flowState) && (
-            <Text style={styles.hint}>{mensajeFalta(flowState)}</Text>
+              <TouchableOpacity
+                testID="enviar"
+                style={[styles.btnPrimary, (!puedeEnviar(flowState) || sending) && styles.btnDisabled]}
+                onPress={() => void onEnviar()}
+                disabled={!puedeEnviar(flowState) || sending}
+              >
+                <Text style={styles.btnText}>{sending ? 'Guardando…' : 'Registrar producción'}</Text>
+              </TouchableOpacity>
+              {mensajeFalta(flowState) && (
+                <Text style={styles.hint}>{mensajeFalta(flowState)}</Text>
+              )}
+            </>
           )}
           {msg && (
             <Text
@@ -777,6 +897,22 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   btnSmallText: { color: '#e8e8ec', fontSize: 13, fontWeight: '600' },
+  linkBtn: { paddingVertical: 6 },
+  link: { color: '#10b981', fontSize: 13, fontWeight: '700', textDecorationLine: 'underline' },
+  miniToggle: {
+    flexDirection: 'row',
+    backgroundColor: '#0d0d11',
+    borderWidth: 1,
+    borderColor: '#262631',
+    borderRadius: 9,
+    padding: 3,
+    gap: 3,
+  },
+  miniBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 7 },
+  miniBtnOn: { backgroundColor: '#064e3b' },
+  miniText: { color: '#8a8a98', fontSize: 12, fontWeight: '700' },
+  miniTextOn: { color: '#a7f3d0' },
+  qtyRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   btnPrimary: {
     height: 56,
     borderRadius: 10,
