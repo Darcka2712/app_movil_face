@@ -435,62 +435,24 @@ export default function Home() {
     </>
   );
 
-  if (!provisioned) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.title}>FACE Workforce</Text>
-        <Text style={styles.subtitle}>Registrar dispositivo</Text>
-        {cameraBlocks}
-        <View style={styles.card}>
-          <Text style={styles.hint}>
-            Escanee la QR de la API Key o escríbala manualmente
-          </Text>
-          <View style={styles.inputRow}>
-            <TextInput
-              testID="device-key-input"
-              style={styles.input}
-              value={keyInput}
-              onChangeText={setKeyInput}
-              placeholder="API Key (64 caracteres)"
-              autoCapitalize="none"
-              autoCorrect={false}
-              secureTextEntry
-              maxLength={70}
-              onSubmitEditing={() => void activate(keyInput)}
-              returnKeyType="done"
-            />
-            <TouchableOpacity
-              testID="activate"
-              style={[styles.btnPrimary, (activating || !keyInput.trim()) && styles.btnDisabled]}
-              onPress={() => void activate(keyInput)}
-              disabled={activating || !keyInput.trim()}
-            >
-              <Text style={styles.btnText}>{activating ? 'Activando…' : 'Activar'}</Text>
-            </TouchableOpacity>
-          </View>
-          {msg?.kind === 'error' && (
-            <Text testID="provision-msg" style={styles.error}>
-              {msg.text}
-            </Text>
-          )}
-        </View>
-      </View>
-    );
-  }
-
-  // CameraView (expo-camera) no renderiza preview dentro de ScrollView en Android:
-  // header fijo fuera del scroll, cards scrolleables debajo.
+  // Árbol único: el CameraView no se desmonta al pasar de activación a sesión
+  // (en Android el remount inmediato deja el preview negro por la cámara anterior).
+  // La cámara va antes del selector para que inserting info no cambie su índice.
   return (
     <View style={styles.root}>
       <View style={styles.header}>
         <Text style={styles.title}>FACE Workforce</Text>
         <Text style={styles.subtitle}>
-          {secciones.mostrarSelector
-            ? 'Asistencia y Producción'
-            : esProduccion
-              ? 'Captura de producción'
-              : 'Asistencia'}
+          {!provisioned
+            ? 'Registrar dispositivo'
+            : secciones.mostrarSelector
+              ? 'Asistencia y Producción'
+              : esProduccion
+                ? 'Captura de producción'
+                : 'Asistencia'}
         </Text>
+
+        {cameraBlocks}
 
         {secciones.mostrarSelector && (
           <View style={styles.segment} testID="modo-selector">
@@ -508,10 +470,45 @@ export default function Home() {
             ))}
           </View>
         )}
-
-        {cameraBlocks}
       </View>
 
+      {!provisioned ? (
+        <View style={styles.body}>
+          <View style={styles.card}>
+            <Text style={styles.hint}>
+              Escanee la QR de la API Key o escríbala manualmente
+            </Text>
+            <View style={styles.inputRow}>
+              <TextInput
+                testID="device-key-input"
+                style={styles.input}
+                value={keyInput}
+                onChangeText={setKeyInput}
+                placeholder="API Key (64 caracteres)"
+                autoCapitalize="none"
+                autoCorrect={false}
+                secureTextEntry
+                maxLength={70}
+                onSubmitEditing={() => void activate(keyInput)}
+                returnKeyType="done"
+              />
+              <TouchableOpacity
+                testID="activate"
+                style={[styles.btnPrimary, (activating || !keyInput.trim()) && styles.btnDisabled]}
+                onPress={() => void activate(keyInput)}
+                disabled={activating || !keyInput.trim()}
+              >
+                <Text style={styles.btnText}>{activating ? 'Activando…' : 'Activar'}</Text>
+              </TouchableOpacity>
+            </View>
+            {msg?.kind === 'error' && (
+              <Text testID="provision-msg" style={styles.error}>
+                {msg.text}
+              </Text>
+            )}
+          </View>
+        </View>
+      ) : (
       <ScrollView contentContainerStyle={[styles.container, styles.scrollContent]}>
       <View style={styles.card} testID="pendientes-card">
         <View style={styles.stepRow}>
@@ -782,6 +779,7 @@ export default function Home() {
         </View>
       )}
       </ScrollView>
+      )}
     </View>
   );
 }
@@ -801,6 +799,12 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 0,
     paddingTop: 10,
+  },
+  body: {
+    flex: 1,
+    alignItems: 'center',
+    padding: 24,
+    gap: 14,
   },
   container: {
     flexGrow: 1,
