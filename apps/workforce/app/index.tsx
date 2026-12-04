@@ -29,6 +29,7 @@ import { ProductionQueue } from '../src/modules/production/services/productionQu
 import { CatalogCache } from '../src/modules/production/services/catalogCache';
 import { drainProduction } from '../src/modules/production/services/sync';
 import { evaluateCapture } from '../src/modules/production/services/captureFlow';
+import { resuelveModos, type ModoCaptura } from '../src/config/modos';
 
 const CAMERA_FORMATS: Array<'qr' | 'code128' | 'ean13'> = ['qr', 'code128', 'ean13'];
 const SCAN_DEDUPE_MS = 1500;
@@ -67,6 +68,9 @@ export default function Home() {
   const [attMsg, setAttMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [pendientes, setPendientes] = useState<number | null>(null);
   const [sincronizando, setSincronizando] = useState(false);
+  const [modo, setModo] = useState<ModoCaptura>('asistencia');
+  const [actualizandoEmpleados, setActualizandoEmpleados] = useState(false);
+  const [empMsg, setEmpMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   // ——— cámara ———
   const [scanner, setScanner] = useState<CameraScannerService | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
@@ -334,6 +338,22 @@ export default function Home() {
     }
   };
 
+  const onActualizarEmpleados = async () => {
+    if (actualizandoEmpleados) return;
+    setActualizandoEmpleados(true);
+    try {
+      const db = await getWorkforceDb();
+      await syncEmployeeCache(getHttpClient(), db);
+      const all = await new EmployeeCache(db).listAll();
+      setEmpleados(all);
+      setEmpMsg({ kind: 'ok', text: `${all.length} empleados actualizados` });
+    } catch {
+      setEmpMsg({ kind: 'error', text: 'Sin conexión — no se pudo actualizar (se conserva la caché)' });
+    } finally {
+      setActualizandoEmpleados(false);
+    }
+  };
+
   const cameraBlocks = (
     <>
       {scanner && !permission?.granted && (
@@ -410,17 +430,38 @@ export default function Home() {
 
   const esAsistencia = tipoRegistro === 'asistencia' || tipoRegistro === 'ambos';
   const esProduccion = tipoRegistro === 'produccion' || tipoRegistro === 'ambos';
+  const secciones = resuelveModos(tipoRegistro, modo);
+  const verAsistencia = secciones.verAsistencia && esAsistencia;
+  const verProduccion = secciones.verProduccion && esProduccion;
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.title}>FACE Workforce</Text>
       <Text style={styles.subtitle}>
-        {esAsistencia && esProduccion
+        {secciones.mostrarSelector
           ? 'Asistencia y Producción'
           : esProduccion
             ? 'Captura de producción'
             : 'Asistencia'}
       </Text>
+
+      {secciones.mostrarSelector && (
+        <View style={styles.segment} testID="modo-selector">
+          {(['asistencia', 'produccion'] as const).map((m) => (
+            <TouchableOpacity
+              key={m}
+              testID={`modo-${m}`}
+              style={[styles.segmentBtn, modo === m && styles.segmentBtnOn]}
+              onPress={() => setModo(m)}
+            >
+              <Text style={[styles.segmentText, modo === m && styles.segmentTextOn]}>
+                {m === 'asistencia' ? 'Asistencia' : 'Producción'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
       {cameraBlocks}
 
       <View style={styles.card} testID="pendientes-card">
@@ -459,14 +500,31 @@ export default function Home() {
             maxLength={30}
           />
         </View>
-        <Text style={styles.hint} testID="empleados-count">
-          {empleados.length === 0
-            ? 'Cargando empleados del device…'
-            : `${empleados.length} empleados descargados — ej. ${empleados.slice(0, 3).map((e) => e.codigo_empleado).join(', ')}`}
-        </Text>
+        <View style={styles.stepRow}>
+          <Text style={styles.hint} testID="empleados-count">
+            {empleados.length === 0
+              ? 'Sin empleados en caché'
+              : `${empleados.length} empleados — ej. ${empleados.slice(0, 3).map((e) => e.codigo_empleado).join(', ')}`}
+          </Text>
+          <TouchableOpacity
+            testID="actualizar-empleados"
+            style={styles.btnSmall}
+            onPress={() => void onActualizarEmpleados()}
+            disabled={actualizandoEmpleados}
+          >
+            <Text style={styles.btnSmallText}>
+              {actualizandoEmpleados ? '…' : 'Actualizar'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+        {empMsg && (
+          <Text testID="emp-msg" style={empMsg.kind === 'ok' ? styles.ok : styles.error}>
+            {empMsg.text}
+          </Text>
+        )}
       </View>
 
-      {esAsistencia && (
+      {verAsistencia && (
         <View style={styles.card}>
           <Text style={styles.step}>Asistencia</Text>
           <TouchableOpacity
@@ -490,13 +548,13 @@ export default function Home() {
         </View>
       )}
 
-      {esProduccion && areas.length === 0 && (
+      {verProduccion && areas.length === 0 && (
         <View style={styles.card}>
           <Text style={styles.error}>El device no tiene áreas de producción asignadas</Text>
         </View>
       )}
 
-      {esProduccion && areas.length > 0 && (
+      {verProduccion && areas.length > 0 && (
         <View style={styles.card}>
           <Text style={styles.step}>1. Área</Text>
           <View style={styles.chips}>
@@ -692,6 +750,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   inputCant: { flex: 0, width: 120 },
+  segment: {
+    flexDirection: 'row',
+    backgroundColor: '#141419',
+    borderWidth: 1,
+    borderColor: '#262631',
+    borderRadius: 12,
+    padding: 4,
+    gap: 4,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 9,
+    alignItems: 'center',
+  },
+  segmentBtnOn: { backgroundColor: '#064e3b' },
+  segmentText: { color: '#8a8a98', fontSize: 14, fontWeight: '700' },
+  segmentTextOn: { color: '#a7f3d0' },
+  btnSmall: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#262631',
+    backgroundColor: '#0d0d11',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  btnSmallText: { color: '#e8e8ec', fontSize: 13, fontWeight: '600' },
   btnPrimary: {
     height: 56,
     borderRadius: 10,
