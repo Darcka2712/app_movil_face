@@ -451,7 +451,7 @@ export default function Home() {
       ]);
       setEmpleados([]);
       setPendientes(await new ProductionQueue(db).pendingCount());
-      setCfgMsg({ kind: 'ok', text: `Caché limpia (${borrados} empleados) — toque Actualizar empleados` });
+      setCfgMsg({ kind: 'ok', text: `Caché limpia (${borrados} empleados) — toque el botón "Actualizar"` });
     } catch {
       setCfgMsg({ kind: 'error', text: 'No se pudo limpiar la caché' });
     } finally {
@@ -534,18 +534,20 @@ export default function Home() {
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <TouchableOpacity
-          testID="settings-toggle"
-          style={styles.gear}
-          onPress={() => {
-            setSettingsVisible((v) => !v);
-            setConfirmLogout(false);
-            setConfirmClear(false);
-            setCfgMsg(null);
-          }}
-        >
-          <Text style={styles.gearText}>⚙</Text>
-        </TouchableOpacity>
+        {provisioned && (
+          <TouchableOpacity
+            testID="settings-toggle"
+            style={styles.gear}
+            onPress={() => {
+              setSettingsVisible((v) => !v);
+              setConfirmLogout(false);
+              setConfirmClear(false);
+              setCfgMsg(null);
+            }}
+          >
+            <Text style={styles.gearText}>⚙</Text>
+          </TouchableOpacity>
+        )}
         <Text style={styles.title}>FACE Workforce</Text>
         <Text style={styles.subtitle}>
           {!provisioned
@@ -712,6 +714,7 @@ export default function Home() {
             autoCorrect={false}
             maxLength={30}
             returnKeyType="done"
+            autoFocus={lectorActivo === 'colectora'}
             onSubmitEditing={() => void dispatchScan(codigo.trim())}
           />
         </View>
