@@ -1149,10 +1149,10 @@ const styles = StyleSheet.create({
   banner: {
     width: '100%',
     maxWidth: 420,
-    borderRadius: 12,
+    borderRadius: 10,
     borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
   },
   bannerOk: {
     backgroundColor: '#064e3b',
@@ -1164,8 +1164,8 @@ const styles = StyleSheet.create({
   },
   bannerText: {
     color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: 13,
+    fontWeight: '700',
     textAlign: 'center',
   },
   btnPrimary: {
