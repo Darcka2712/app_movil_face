@@ -41,4 +41,23 @@ describe('CredentialStore', () => {
     await expect(store.getAccessToken()).resolves.toBeNull();
     await expect(store.getDeviceKey()).resolves.toBeNull();
   });
+
+  it('stores and clears device session separately', async () => {
+    const store = new CredentialStore(new MemorySecureStorage());
+    await store.setDeviceKey('dk');
+    await store.setDeviceSession('{"token":"t","exp":1}');
+    await expect(store.getDeviceSession()).resolves.toBe('{"token":"t","exp":1}');
+    await store.clearDeviceSession();
+    await expect(store.getDeviceSession()).resolves.toBeNull();
+    await expect(store.getDeviceKey()).resolves.toBe('dk');
+  });
+
+  it('clearAll removes device session too', async () => {
+    const store = new CredentialStore(new MemorySecureStorage());
+    await store.setDeviceSession('s');
+    await store.setDeviceKey('d');
+    await store.clearAll();
+    await expect(store.getDeviceSession()).resolves.toBeNull();
+    await expect(store.getDeviceKey()).resolves.toBeNull();
+  });
 });
