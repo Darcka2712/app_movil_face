@@ -3,7 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { bootstrapSecureStorage } from '../src/config/bootstrap';
-import { hydrateDeviceKey, injectStorage } from '../src/config/client';
+import { hydrateDeviceKey, injectStorage, markBootstrapped } from '../src/config/client';
 
 export default function RootLayout() {
   useEffect(() => {
@@ -16,7 +16,9 @@ export default function RootLayout() {
         hydrate: hydrateDeviceKey,
       },
       () => cancelled,
-    );
+    ).then(() => {
+      if (!cancelled) markBootstrapped();
+    });
     return () => {
       cancelled = true;
     };

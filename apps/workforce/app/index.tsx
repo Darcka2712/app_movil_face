@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView } from 
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { HttpError, NetworkError } from '@face/api-client';
 import { provisionDeviceKey, type ProvisionStatus } from '@face/auth';
-import { getDeviceKeyProvisioned, subscribeDeviceKey, getHttpClient, getCredentials, setDeviceKeyCache, whenDeviceKeyReady } from '../src/config/client';
+import { getDeviceKeyProvisioned, subscribeDeviceKey, getHttpClient, getCredentials, setDeviceKeyCache, whenDeviceKeyReady, subscribeBootstrapped, getBootstrapped } from '../src/config/client';
 import { isSessionValid, loadSession, saveSession, clearSession, type DeviceSession } from '../src/config/deviceSession';
 import { workforceProvisionDeps } from '../src/config/provision';
 import {
@@ -47,6 +47,11 @@ export default function Home() {
   const provisioned = useSyncExternalStore(
     subscribeDeviceKey,
     getDeviceKeyProvisioned,
+    () => false,
+  );
+  const bootstrapped = useSyncExternalStore(
+    subscribeBootstrapped,
+    getBootstrapped,
     () => false,
   );
   // ——— activación ———
@@ -168,10 +173,11 @@ export default function Home() {
       if (attMsg) setAttMsg(null);
       else if (msg) setMsg(null);
       else if (cfgMsg) setCfgMsg(null);
+      else if (loginMsg) setLoginMsg(null);
       else setEmpMsg(null);
     }, 4000);
     return () => clearTimeout(t);
-  }, [feedback, attMsg, msg, cfgMsg, empMsg]);
+  }, [feedback, attMsg, msg, cfgMsg, loginMsg, empMsg]);
 
   useEffect(() => {
     let active = true;
@@ -654,6 +660,19 @@ export default function Home() {
 
   // Árbol único: el CameraView no se desmonta al pasar de activación a sesión
   // (en Android el remount inmediato deja el preview negro por la cámara anterior).
+  // cold start: hasta hidratar SecureStore no se pinta ninguna rama
+  // (evita el parpadeo de "Registrar dispositivo" con la key ya guardada)
+  if (!bootstrapped) {
+    return (
+      <View style={styles.root}>
+        <View style={styles.header}>
+          <Text style={styles.title}>FACE Workforce</Text>
+          <Text style={styles.subtitle}>Cargando…</Text>
+        </View>
+      </View>
+    );
+  }
+
   // La cámara va antes del selector para que inserting info no cambie su índice.
   return (
     <View style={styles.root}>

@@ -11,6 +11,27 @@ const deviceKeyReady = new Promise<void>((resolve) => {
   markDeviceKeyReadyFn = resolve;
 });
 
+// gate de arranque: hasta que SecureStore no hidrata, no se pinta ninguna rama
+// (evita el parpadeo de "Registrar dispositivo" en cada cold start)
+let bootstrapped = false;
+const bootListeners = new Set<() => void>();
+
+export function markBootstrapped(): void {
+  bootstrapped = true;
+  bootListeners.forEach((l) => l());
+}
+
+export function subscribeBootstrapped(listener: () => void): () => void {
+  bootListeners.add(listener);
+  return () => {
+    bootListeners.delete(listener);
+  };
+}
+
+export function getBootstrapped(): boolean {
+  return bootstrapped;
+}
+
 export function whenDeviceKeyReady(): Promise<void> {
   return deviceKeyReady;
 }
