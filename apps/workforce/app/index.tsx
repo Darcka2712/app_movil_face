@@ -145,12 +145,15 @@ export default function Home() {
     setCodigo(value);
   };
 
-  // misma cámara en ambos estados: sin key → QR de activación; con key → dispatchScan
+  // misma cámara en ambos estados: sin key → QR de activación;
+  // con key y SIN sesión vigente → se ignora (la captura está bloqueada);
+  // con sesión → dispatchScan
   const handleScan = (value: string) => {
     if (!provisioned) {
       void activate(value);
       return;
     }
+    if (!isSessionValid(sesion)) return;
     dispatchScan(value);
   };
   const scanRef = useRef(handleScan);
@@ -207,6 +210,14 @@ export default function Home() {
       active = false;
     };
   }, []);
+
+  // re-render periódico: si el token expira con la app abierta, la UI cambia a login
+  const [, setSesionTick] = useState(0);
+  useEffect(() => {
+    if (!sesion) return;
+    const id = setInterval(() => setSesionTick((t) => t + 1), 60_000);
+    return () => clearInterval(id);
+  }, [sesion]);
 
   // bootstrap post-activación: info + catálogos + empleados + drenaje de cola
   useEffect(() => {
@@ -550,6 +561,7 @@ export default function Home() {
     if (!confirmClear) {
       setConfirmClear(true);
       setConfirmLogout(false);
+      setConfirmDesactivar(false);
       return;
     }
     try {
@@ -863,8 +875,6 @@ export default function Home() {
         </View>
       )}
 
-      {sesionValida && (
-      <>
       <View style={styles.card} testID="pendientes-card">
         <View style={styles.stepRow}>
           <Text style={styles.step}>Estado de sincronización</Text>
@@ -887,6 +897,8 @@ export default function Home() {
         )}
       </View>
 
+      {sesionValida && (
+      <>
       <View style={styles.card}>
         <Text style={styles.step}>Empleado</Text>
         <View style={styles.inputRow}>
