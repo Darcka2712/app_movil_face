@@ -3,7 +3,8 @@ import { StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView } from 
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { HttpError, NetworkError } from '@face/api-client';
 import { provisionDeviceKey, type ProvisionStatus } from '@face/auth';
-import { getDeviceKeyProvisioned, subscribeDeviceKey, getHttpClient, getCredentials, setDeviceKeyCache } from '../src/config/client';
+import { getDeviceKeyProvisioned, subscribeDeviceKey, getHttpClient, getCredentials, setDeviceKeyCache, whenDeviceKeyReady } from '../src/config/client';
+import { isSessionValid, loadSession, saveSession, clearSession, type DeviceSession } from '../src/config/deviceSession';
 import { workforceProvisionDeps } from '../src/config/provision';
 import {
   createCameraScanner,
@@ -84,8 +85,14 @@ export default function Home() {
   const [lectorModo, setLectorModo] = useState<LectorModo | null>(null);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [confirmDesactivar, setConfirmDesactivar] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [cfgMsg, setCfgMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [sesion, setSesion] = useState<DeviceSession | null>(null);
+  const [loginUser, setLoginUser] = useState('');
+  const [loginPass, setLoginPass] = useState('');
+  const [loginCargando, setLoginCargando] = useState(false);
+  const [loginMsg, setLoginMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   const api = createProductionApi(getHttpClient());
   const attApi = createAttendanceApi(getHttpClient());
@@ -97,8 +104,9 @@ export default function Home() {
   const lectorActivo = provisioned
     ? resolveLectorMode(lectoresPermitidos, lectorModo)
     : 'camara'; // la pantalla de activación SIEMPRE necesita la cámara (QR de la key)
+  const sesionValida = isSessionValid(sesion);
   // banner visible junto a la cámara: prioriza el resultado del escaneo
-  const feedback = attMsg ?? msg ?? cfgMsg ?? empMsg;
+  const feedback = attMsg ?? msg ?? cfgMsg ?? loginMsg ?? empMsg;
 
   const activate = async (key: string) => {
     if (activating || !key.trim()) return;
@@ -183,6 +191,20 @@ export default function Home() {
       active = false;
       unsubscribe?.();
       void service?.stop();
+    };
+  }, []);
+
+  // sesión de operador: espera al bootstrap de SecureStore (si no, lee memoria vacía)
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      await whenDeviceKeyReady();
+      if (!active) return;
+      const s = await loadSession(getCredentials());
+      if (active) setSesion(s);
+    })();
+    return () => {
+      active = false;
     };
   }, []);
 
@@ -449,6 +471,34 @@ export default function Home() {
   const onCerrarSesion = async () => {
     if (!confirmLogout) {
       setConfirmLogout(true);
+      setConfirmDesactivar(false);
+      setConfirmClear(false);
+      return;
+    }
+    try {
+      if (sesion) {
+        try {
+          // sin red el cierre local basta; la fila backend queda abierta hasta el próximo logout con red
+          await getHttpClient().post('/device/sesion/logout', { token: sesion.token });
+        } catch {
+          // offline: cierre local únicamente
+        }
+      }
+      await clearSession(getCredentials());
+      setSesion(null);
+      setSettingsVisible(false);
+      setConfirmLogout(false);
+      setCfgMsg(null);
+    } catch {
+      setCfgMsg({ kind: 'error', text: 'No se pudo cerrar la sesión' });
+    }
+  };
+
+  // la key del device (capa 1) NO se toca en el cierre de sesión de usuario
+  const onDesactivarDispositivo = async () => {
+    if (!confirmDesactivar) {
+      setConfirmDesactivar(true);
+      setConfirmLogout(false);
       setConfirmClear(false);
       return;
     }
@@ -456,9 +506,43 @@ export default function Home() {
       await getCredentials().clearDeviceKey();
       setDeviceKeyCache(null);
       setSettingsVisible(false);
-      setConfirmLogout(false);
+      setConfirmDesactivar(false);
     } catch {
-      setCfgMsg({ kind: 'error', text: 'No se pudo cerrar la sesión — intente de nuevo' });
+      setCfgMsg({ kind: 'error', text: 'No se pudo desactivar — intente de nuevo' });
+    }
+  };
+
+  const onIniciarSesion = async () => {
+    if (loginCargando || !loginUser.trim() || !loginPass) return;
+    setLoginCargando(true);
+    setLoginMsg(null);
+    try {
+      const r = await getHttpClient().post<{ token: string; exp: number; nombre: string }>(
+        '/device/sesion',
+        { user: loginUser.trim(), password: loginPass },
+      );
+      await saveSession(getCredentials(), r.token, r.nombre);
+      setSesion({ token: r.token, exp: r.exp, nombre: r.nombre });
+      setLoginUser('');
+      setLoginPass('');
+    } catch (err) {
+      if (err instanceof NetworkError) {
+        setLoginMsg({ kind: 'error', text: 'Sin conexión — no se pudo iniciar sesión' });
+      } else if (err instanceof HttpError) {
+        setLoginMsg({
+          kind: 'error',
+          text:
+            err.status === 401
+              ? 'Usuario o contraseña incorrectos'
+              : err.status === 403
+                ? 'Su usuario no pertenece a esta empresa'
+                : `Error del servidor (${err.status}): ${err.message}`,
+        });
+      } else {
+        setLoginMsg({ kind: 'error', text: 'No se pudo iniciar sesión — intente de nuevo' });
+      }
+    } finally {
+      setLoginCargando(false);
     }
   };
 
@@ -569,6 +653,7 @@ export default function Home() {
             onPress={() => {
               setSettingsVisible((v) => !v);
               setConfirmLogout(false);
+              setConfirmDesactivar(false);
               setConfirmClear(false);
               setCfgMsg(null);
             }}
@@ -688,13 +773,25 @@ export default function Home() {
             </Text>
           )}
 
+          {sesion && (
+            <TouchableOpacity
+              testID="logout"
+              style={[styles.btnPrimary, confirmLogout && styles.btnDanger]}
+              onPress={() => void onCerrarSesion()}
+            >
+              <Text style={styles.btnText}>
+                {confirmLogout ? 'Confirmar — cerrar sesión' : 'Cerrar sesión'}
+              </Text>
+            </TouchableOpacity>
+          )}
+
           <TouchableOpacity
-            testID="logout"
-            style={[styles.btnPrimary, confirmLogout && styles.btnDanger]}
-            onPress={() => void onCerrarSesion()}
+            testID="deprovision"
+            style={[styles.btnPrimary, confirmDesactivar && styles.btnDanger]}
+            onPress={() => void onDesactivarDispositivo()}
           >
             <Text style={styles.btnText}>
-              {confirmLogout ? 'Confirmar — cerrar sesión' : 'Cerrar sesión'}
+              {confirmDesactivar ? 'Confirmar — desactivar (borra la key)' : 'Desactivar dispositivo'}
             </Text>
           </TouchableOpacity>
 
@@ -716,6 +813,58 @@ export default function Home() {
         </View>
       )}
 
+      {!sesionValida && (
+        <View style={styles.card} testID="login-card">
+          <Text style={styles.step}>Iniciar sesión</Text>
+          <Text style={styles.hint}>
+            Su usuario operará este dispositivo (la activación con key ya está hecha).
+          </Text>
+          <View style={styles.inputRow}>
+            <TextInput
+              testID="login-user"
+              style={styles.input}
+              value={loginUser}
+              onChangeText={setLoginUser}
+              placeholder="Usuario"
+              autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={50}
+            />
+          </View>
+          <View style={styles.inputRow}>
+            <TextInput
+              testID="login-pass"
+              style={styles.input}
+              value={loginPass}
+              onChangeText={setLoginPass}
+              placeholder="Contraseña"
+              secureTextEntry
+              maxLength={100}
+              onSubmitEditing={() => void onIniciarSesion()}
+              returnKeyType="done"
+            />
+          </View>
+          <TouchableOpacity
+            testID="login-submit"
+            style={[
+              styles.btnPrimary,
+              (loginCargando || !loginUser.trim() || !loginPass) && styles.btnDisabled,
+            ]}
+            onPress={() => void onIniciarSesion()}
+            disabled={loginCargando || !loginUser.trim() || !loginPass}
+          >
+            <Text style={styles.btnText}>{loginCargando ? 'Entrando…' : 'Iniciar sesión'}</Text>
+          </TouchableOpacity>
+          {loginMsg && (
+            <Text testID="login-msg" style={loginMsg.kind === 'ok' ? styles.ok : styles.error}>
+              {loginMsg.text}
+            </Text>
+          )}
+        </View>
+      )}
+
+      {sesionValida && (
+      <>
       <View style={styles.card} testID="pendientes-card">
         <View style={styles.stepRow}>
           <Text style={styles.step}>Estado de sincronización</Text>
@@ -986,6 +1135,8 @@ export default function Home() {
             </Text>
           )}
         </View>
+      )}
+      </>
       )}
       </ScrollView>
       )}
