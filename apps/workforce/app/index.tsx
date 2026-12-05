@@ -696,7 +696,7 @@ export default function Home() {
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        {provisioned && (
+        {provisioned && sesionValida && (
           <TouchableOpacity
             testID="settings-toggle"
             style={styles.gear}
@@ -791,7 +791,7 @@ export default function Home() {
         </View>
       ) : (
       <ScrollView contentContainerStyle={[styles.container, styles.scrollContent]}>
-      {settingsVisible && (
+      {settingsVisible && sesionValida && (
         <View style={styles.card} testID="settings-card">
           <Text style={styles.step}>Configuraciones</Text>
 
@@ -867,9 +867,8 @@ export default function Home() {
 
       {!sesionValida && (
         <View style={styles.card} testID="login-card">
-          <Text style={styles.step}>Iniciar sesión</Text>
           <Text style={styles.hint}>
-            Su usuario operará este dispositivo (la activación con key ya está hecha).
+            Su usuario operará este dispositivo.
           </Text>
           <View style={styles.inputRow}>
             <TextInput
