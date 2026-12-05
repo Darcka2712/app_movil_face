@@ -31,3 +31,20 @@ export async function bootstrapSecureStorage(
     markDeviceKeyReady();
   }
 }
+
+/**
+ * Keystore puede estar ocupado/transitorio al arranque del sistema: si el primer
+ * intento cae a fallback, reintenta UNA vez tras una pausa. El gate (finally)
+ * ya abrió en el primer intento — esto es solo recuperación de datos, no de deadlock.
+ */
+export async function bootstrapSecureStorageWithRetry(
+  deps: BootstrapDeps,
+  isCancelled: () => boolean = () => false,
+  delayMs = 1500,
+): Promise<BootstrapResult> {
+  const first = await bootstrapSecureStorage(deps, isCancelled);
+  if (first !== 'fallback' || isCancelled()) return first;
+  await new Promise((resolve) => setTimeout(resolve, delayMs));
+  if (isCancelled()) return 'fallback';
+  return bootstrapSecureStorage(deps, isCancelled);
+}
