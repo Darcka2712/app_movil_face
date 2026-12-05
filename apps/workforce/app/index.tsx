@@ -225,6 +225,25 @@ export default function Home() {
     return () => clearInterval(id);
   }, [sesion]);
 
+  // drenaje periódico de la cola: sin botón de sync en la pantalla de login
+  // los eventos siguen fluyendo (reemplaza el manual cuando no hay sesión)
+  useEffect(() => {
+    if (!provisioned) return;
+    const id = setInterval(() => {
+      void (async () => {
+        try {
+          const db = await getWorkforceDb();
+          await drainProduction(db);
+          const pend = await new ProductionQueue(db).pendingCount();
+          setPendientes(pend);
+        } catch {
+          // sin red: se reintenta en el próximo tick (60s)
+        }
+      })();
+    }, 60_000);
+    return () => clearInterval(id);
+  }, [provisioned]);
+
   // bootstrap post-activación: info + catálogos + empleados + drenaje de cola
   useEffect(() => {
     if (!provisioned) return;
@@ -896,6 +915,8 @@ export default function Home() {
         </View>
       )}
 
+      {sesionValida && (
+      <>
       <View style={styles.card} testID="pendientes-card">
         <View style={styles.stepRow}>
           <Text style={styles.step}>Estado de sincronización</Text>
@@ -918,8 +939,6 @@ export default function Home() {
         )}
       </View>
 
-      {sesionValida && (
-      <>
       <View style={styles.card}>
         <Text style={styles.step}>Empleado</Text>
         <View style={styles.inputRow}>
