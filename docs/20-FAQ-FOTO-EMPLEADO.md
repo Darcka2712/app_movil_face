@@ -20,12 +20,14 @@
 | A — id puro | `"123"` | solo filas históricas: `PUT /credenciales/:id` **ya normaliza a B** (commit `02136b82`) | ✅ (normalizador en `UploadsService.obtenerFotoEmpleado`) | ✅ (`extraerIdUpload` en `CredencialListPage`) |
 | B — ruta relativa | `"activos/foto/123"` | canónico: `POST /uploads/empleado/:id/foto` (`enlazarFotoEmpleado`) + escritura de credenciales normalizada | ✅ | ✅ |
 
-Regla: aceptar ambos formatos (ruling registrado) en vez de migrar el modal. Cualquier lector nuevo debe parsear igual: `/^\d+$/` → id; `/^activos\/foto\/(\d+)$/` → id; si no → placeholder.
+Regla: aceptar ambos formatos (ruling registrado) en vez de migrar el modal. Cualquier lector nuevo debe parsear igual: `/^\d+$/` → id; `/^activos\/foto\/(\d+)$/` → id; si no → placeholder. Implementación única: `mezclas/src/shared/validators/fotoEmpleado.js` (no reimplementar el regex).
 Estado tras este cierre: **escritura** (credenciales) siempre produce B; **lectura** conserva el parse dual como defensa contra filas viejas.
 
-### Hueco conocido (equipo Empleados)
+### Hueco conocido → CERRADO (opción A, commit `8ac55789`)
 
-- `PUT /empleados/:id` acepta cualquier string en `foto_empleado` (EmpleadoDTO no valida formato) → basura escrita rompe la foto en silencio (descarga `NotFound` "ruta inválida"). Recomendado: check de formato en `EmpleadoDTO` — su módulo, su decisión.
+- `foto_empleado` salió del contrato de `EmpleadoDTO` (create/update): Zod lo descarta (strip) y ningún path legítimo lo escribía → `PUT /empleados/:id` ya no puede meter basura. Test: `EmpleadoDTO.foto.test.js`.
+- Única escritura canónica: `POST /uploads/empleado/:id/foto` (siempre escribe B).
+- Formatos A/B: fuente única `mezclas/src/shared/validators/fotoEmpleado.js` (`FOTO_EMPLEADO_REGEX` + `parseFotoEmpleado`, commit `ece4e9c2`), consumida por `CredencialDTO`, `CredencialService` y la descarga (`UploadsService.obtenerFotoEmpleado`) → sin drift service ↔ DTO ↔ descarga.
 
 ## Prohibido
 
