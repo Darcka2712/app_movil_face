@@ -703,7 +703,9 @@ export default function Home() {
                 : 'Asistencia'}
         </Text>
 
-        {lectorActivo === 'camara' && cameraBlocks}
+        {/* cámara solo en activación y en el área de trabajo — en login queda
+            APAGADA (unmount = hardware liberado) y se reenciende al iniciar sesión */}
+        {lectorActivo === 'camara' && (!provisioned || sesionValida) && cameraBlocks}
 
         {feedback && (
           <View
