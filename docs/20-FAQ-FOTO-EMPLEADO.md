@@ -17,10 +17,15 @@
 
 | Formato | Ejemplo | Quién lo escribe | Aceptado en descarga | Aceptado en thumb lista |
 | --- | --- | --- | --- | --- |
-| A — id puro | `"123"` | modal credenciales `PUT /credenciales/:id` | ✅ (normalizador en `UploadsService.obtenerFotoEmpleado`) | ✅ (`extraerIdUpload` en `CredencialListPage`) |
-| B — ruta relativa | `"activos/foto/123"` | `POST /uploads/empleado/:id/foto` (`enlazarFotoEmpleado`) | ✅ | ✅ |
+| A — id puro | `"123"` | solo filas históricas: `PUT /credenciales/:id` **ya normaliza a B** (commit `02136b82`) | ✅ (normalizador en `UploadsService.obtenerFotoEmpleado`) | ✅ (`extraerIdUpload` en `CredencialListPage`) |
+| B — ruta relativa | `"activos/foto/123"` | canónico: `POST /uploads/empleado/:id/foto` (`enlazarFotoEmpleado`) + escritura de credenciales normalizada | ✅ | ✅ |
 
 Regla: aceptar ambos formatos (ruling registrado) en vez de migrar el modal. Cualquier lector nuevo debe parsear igual: `/^\d+$/` → id; `/^activos\/foto\/(\d+)$/` → id; si no → placeholder.
+Estado tras este cierre: **escritura** (credenciales) siempre produce B; **lectura** conserva el parse dual como defensa contra filas viejas.
+
+### Hueco conocido (equipo Empleados)
+
+- `PUT /empleados/:id` acepta cualquier string en `foto_empleado` (EmpleadoDTO no valida formato) → basura escrita rompe la foto en silencio (descarga `NotFound` "ruta inválida"). Recomendado: check de formato en `EmpleadoDTO` — su módulo, su decisión.
 
 ## Prohibido
 
