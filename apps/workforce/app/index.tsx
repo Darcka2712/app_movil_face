@@ -790,7 +790,13 @@ export default function Home() {
           </View>
         </View>
       ) : (
-      <ScrollView contentContainerStyle={[styles.container, styles.scrollContent]}>
+      <ScrollView
+        contentContainerStyle={
+          sesionValida
+            ? [styles.container, styles.scrollContent]
+            : [styles.container, styles.loginCenter]
+        }
+      >
       {settingsVisible && sesionValida && (
         <View style={styles.card} testID="settings-card">
           <Text style={styles.step}>Configuraciones</Text>
@@ -1210,6 +1216,9 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 0,
     paddingTop: 10,
+  },
+  loginCenter: {
+    justifyContent: 'center',
   },
   body: {
     flex: 1,
