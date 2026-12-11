@@ -6,6 +6,7 @@ import { provisionDeviceKey, type ProvisionStatus } from '@face/auth';
 import { getDeviceKeyProvisioned, subscribeDeviceKey, getHttpClient, getCredentials, setDeviceKeyCache, whenDeviceKeyReady, subscribeBootstrapped, getBootstrapped } from '../src/config/client';
 import { isSessionValid, loadSession, saveSession, clearSession, type DeviceSession } from '../src/config/deviceSession';
 import { classifyDeviceError } from '../src/config/deviceError';
+import { validarUltimaCaptura } from '../src/config/ultimaCaptura';
 import { workforceProvisionDeps } from '../src/config/provision';
 import {
   createCameraScanner,
@@ -228,6 +229,24 @@ export default function Home() {
     return () => clearInterval(id);
   }, [sesion]);
 
+  // F2: precargar el último operador al entrar a login (nunca la contraseña)
+  useEffect(() => {
+    if (!provisioned || sesionValida) return;
+    let active = true;
+    void (async () => {
+      try {
+        const db = await getWorkforceDb();
+        const ultimo = await new CatalogCache(db).get<string>('ultimo_usuario_login');
+        if (active && ultimo) setLoginUser((prev) => prev || ultimo);
+      } catch {
+        // sin caché el campo queda vacío
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [provisioned, sesionValida]);
+
   // drenaje periódico de la cola: sin botón de sync en la pantalla de login
   // los eventos siguen fluyendo (reemplaza el manual cuando no hay sesión)
   useEffect(() => {
@@ -263,6 +282,22 @@ export default function Home() {
       if (active && permisoCache) setLectoresPermitidos(permisoCache);
       const modoCache = await new CatalogCache(db).get<LectorModo>('lector_modo');
       if (active && modoCache) setLectorModo(modoCache);
+      // F1: restaurar la última captura (cascada ya armada al abrir Producción)
+      const restaurarUltimaCaptura = async (areas: number[]) => {
+        try {
+          const ultima = await new CatalogCache(db).get<unknown>('ultima_captura_produccion');
+          if (!active) return;
+          const v = validarUltimaCaptura(ultima, areas);
+          if (v) {
+            setIdArea(v.idArea);
+            setIdSector(v.idSector);
+            if (v.idCultivo != null) setIdCultivo(v.idCultivo);
+            setIdItem(v.idItem);
+          }
+        } catch {
+          // sin capturas previas la cascada empieza vacía
+        }
+      };
       try {
         const info = await getHttpClient().get<{
           tipo_registro: string;
@@ -280,6 +315,7 @@ export default function Home() {
           .map(a => a.id);
         setAreas(prodAreas);
         if (prodAreas.length === 1) setIdArea(prodAreas[0]);
+        await restaurarUltimaCaptura(prodAreas);
         await new CatalogCache(db).set('info', info);
 
         const listItems = await api.listItems();
@@ -318,6 +354,7 @@ export default function Home() {
             .map(a => a.id);
           setAreas(prodAreas);
           if (prodAreas.length === 1) setIdArea(prodAreas[0]);
+          await restaurarUltimaCaptura(prodAreas);
         }
         const cachedItems = await cache.get<ItemRef[]>('items');
         if (active && cachedItems) setItems(cachedItems);
@@ -452,6 +489,15 @@ export default function Home() {
       cantidad: estado.cantidad,
       occurredAt: new Date().toISOString(),
     });
+    // F1: recordar la cascada del evento para restaurarla en el próximo arranque
+    if (estado.idArea && estado.idSector && estado.idItem) {
+      await new CatalogCache(db).set('ultima_captura_produccion', {
+        idArea: estado.idArea,
+        idSector: estado.idSector,
+        idCultivo: estado.idCultivo ?? null,
+        idItem: estado.idItem,
+      });
+    }
     setMsg({ kind: 'ok', text: 'Guardado en dispositivo — pendiente de sincronización' });
 
     const res = await drainProduction(db);
@@ -494,10 +540,8 @@ export default function Home() {
     setSending(true);
     try {
       await encolarCaptura(estado);
-      setIdSector(null);
-      setCultivos([]);
-      setIdCultivo(null);
-      setIdItem(null);
+      // F1: la cascada SE MANTIENE (área/sector/cultivo/item) — solo se limpia
+      // lo que es por-evento: cantidad y código del empleado
       setCantidad('');
       setCodigo('');
     } catch (err) {
@@ -584,6 +628,13 @@ export default function Home() {
         { user: loginUser.trim(), password: loginPass },
       );
       await saveSession(getCredentials(), r.token, r.nombre);
+      // F2: recordar el último operador (solo el usuario, nunca la contraseña)
+      try {
+        const db = await getWorkforceDb();
+        await new CatalogCache(db).set('ultimo_usuario_login', loginUser.trim());
+      } catch {
+        // sin caché no se recuerda — el operador lo vuelve a teclear
+      }
       setSesion({ token: r.token, exp: r.exp, nombre: r.nombre });
       setLoginUser('');
       setLoginPass('');
