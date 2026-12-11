@@ -772,7 +772,8 @@ export default function Home() {
           </View>
         )}
 
-        {secciones.mostrarSelector && (
+        {/* selector de modo: solo en el área de trabajo (nada de tareas en login) */}
+        {secciones.mostrarSelector && sesionValida && (
           <View style={styles.segment} testID="modo-selector">
             {(['asistencia', 'produccion'] as const).map((m) => (
               <TouchableOpacity
