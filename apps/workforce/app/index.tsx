@@ -290,8 +290,8 @@ export default function Home() {
         // drenaje de eventos previos (boot = primer intento de sync)
         await drainProduction(db);
         if (active) setPendientes(await new ProductionQueue(db).pendingCount());
-      } catch {
-        // offline: todo desde la caché local
+      } catch (err) {
+        // fallback local: la causa real puede ser red, backend caído o key inválida
         const cache = new CatalogCache(db);
         const cachedInfo = await cache.get<{ tipo_registro: string; asignaciones: Array<{ tipo: string; id: number }> }>('info');
         if (active && cachedInfo) {
@@ -306,7 +306,16 @@ export default function Home() {
         if (active && cachedItems) setItems(cachedItems);
         const cachedEmpleados = await new EmployeeCache(db).listAll();
         if (active && cachedEmpleados.length > 0) setEmpleados(cachedEmpleados);
-        if (active) setMsg({ kind: 'error', text: 'Sin conexión — trabajando con datos locales' });
+        if (active) {
+          if (err instanceof NetworkError) {
+            setMsg({ kind: 'error', text: 'Sin conexión — trabajando con datos locales' });
+          } else if (err instanceof HttpError) {
+            // el backend ya manda mensajes en español (p.ej. "API key inválida…")
+            setMsg({ kind: 'error', text: `Error del servidor (${err.status}): ${err.message}` });
+          } else {
+            setMsg({ kind: 'error', text: 'No se pudo conectar — trabajando con datos locales' });
+          }
+        }
       }
     })();
     return () => {
@@ -920,8 +929,7 @@ export default function Home() {
         </View>
       )}
 
-      {sesionValida && (
-      <>
+      {/* estado + botón de sincronización: visibles también en login (pedido) */}
       <View style={styles.card} testID="pendientes-card">
         <View style={styles.stepRow}>
           <Text style={styles.step}>Estado de sincronización</Text>
@@ -944,6 +952,8 @@ export default function Home() {
         )}
       </View>
 
+      {sesionValida && (
+      <>
       <View style={styles.card}>
         <Text style={styles.step}>Empleado</Text>
         <View style={styles.inputRow}>
