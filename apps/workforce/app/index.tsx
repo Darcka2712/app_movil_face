@@ -5,6 +5,7 @@ import { HttpError, NetworkError } from '@face/api-client';
 import { provisionDeviceKey, type ProvisionStatus } from '@face/auth';
 import { getDeviceKeyProvisioned, subscribeDeviceKey, getHttpClient, getCredentials, setDeviceKeyCache, whenDeviceKeyReady, subscribeBootstrapped, getBootstrapped } from '../src/config/client';
 import { isSessionValid, loadSession, saveSession, clearSession, type DeviceSession } from '../src/config/deviceSession';
+import { classifyDeviceError } from '../src/config/deviceError';
 import { workforceProvisionDeps } from '../src/config/provision';
 import {
   createCameraScanner,
@@ -98,6 +99,8 @@ export default function Home() {
   const [loginPass, setLoginPass] = useState('');
   const [loginCargando, setLoginCargando] = useState(false);
   const [loginMsg, setLoginMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  // estado de activación con el backend (chip en login): pending → ok | offline
+  const [deviceAuth, setDeviceAuth] = useState<'pending' | 'ok' | 'offline'>('pending');
 
   const api = createProductionApi(getHttpClient());
   const attApi = createAttendanceApi(getHttpClient());
@@ -290,7 +293,21 @@ export default function Home() {
         // drenaje de eventos previos (boot = primer intento de sync)
         await drainProduction(db);
         if (active) setPendientes(await new ProductionQueue(db).pendingCount());
+        if (active) setDeviceAuth('ok');
       } catch (err) {
+        const kind = classifyDeviceError(err);
+        if (kind === 'invalid_key') {
+          // key revocada/inválida en el backend: volver a activación (solo401, nunca red)
+          try {
+            await getCredentials().clearDeviceKey();
+          } catch {
+            // sin SecureStore la key ya estaba en memoria
+          }
+          setDeviceKeyCache(null);
+          setMsg({ kind: 'error', text: 'La key fue revocada por administración — reactive el dispositivo' });
+          return;
+        }
+        if (kind === 'network' && active) setDeviceAuth('offline');
         // fallback local: la causa real puede ser red, backend caído o key inválida
         const cache = new CatalogCache(db);
         const cachedInfo = await cache.get<{ tipo_registro: string; asignaciones: Array<{ tipo: string; id: number }> }>('info');
@@ -307,10 +324,10 @@ export default function Home() {
         const cachedEmpleados = await new EmployeeCache(db).listAll();
         if (active && cachedEmpleados.length > 0) setEmpleados(cachedEmpleados);
         if (active) {
-          if (err instanceof NetworkError) {
+          if (kind === 'network') {
             setMsg({ kind: 'error', text: 'Sin conexión — trabajando con datos locales' });
           } else if (err instanceof HttpError) {
-            // el backend ya manda mensajes en español (p.ej. "API key inválida…")
+            // el backend ya manda mensajes en español (p.ej. licencia/módulo)
             setMsg({ kind: 'error', text: `Error del servidor (${err.status}): ${err.message}` });
           } else {
             setMsg({ kind: 'error', text: 'No se pudo conectar — trabajando con datos locales' });
@@ -571,6 +588,17 @@ export default function Home() {
       setLoginUser('');
       setLoginPass('');
     } catch (err) {
+      if (classifyDeviceError(err) === 'invalid_key' && err instanceof HttpError && err.message.includes('API key')) {
+        // key revocada mientras estaba en login: volver a activación (no es error de contraseña)
+        try {
+          await getCredentials().clearDeviceKey();
+        } catch {
+          // sin SecureStore la key ya estaba en memoria
+        }
+        setDeviceKeyCache(null);
+        setMsg({ kind: 'error', text: 'La key fue revocada por administración — reactive el dispositivo' });
+        return;
+      }
       if (err instanceof NetworkError) {
         setLoginMsg({ kind: 'error', text: 'Sin conexión — no se pudo iniciar sesión' });
       } else if (err instanceof HttpError) {
@@ -882,6 +910,17 @@ export default function Home() {
 
       {!sesionValida && (
         <View style={styles.card} testID="login-card">
+          {/* estado de activación con el backend (no confundir con sync de datos) */}
+          {deviceAuth === 'ok' && (
+            <Text testID="device-auth-status" style={styles.ok}>
+              ✓ Dispositivo activado con el backend
+            </Text>
+          )}
+          {deviceAuth === 'offline' && (
+            <Text testID="device-auth-status" style={styles.hint}>
+              Sin conexión — verá datos locales
+            </Text>
+          )}
           <Text style={styles.hint}>
             Su usuario operará este dispositivo.
           </Text>
