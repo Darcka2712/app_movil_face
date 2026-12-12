@@ -1062,7 +1062,7 @@ export default function Home() {
             maxLength={30}
             returnKeyType="done"
             autoFocus={lectorActivo === 'colectora'}
-            onSubmitEditing={() => void dispatchScan(codigo.trim())}
+            onSubmitEditing={(e) => void dispatchScan(e.nativeEvent.text.trim())}
           />
         </View>
         <View style={styles.stepRow}>
