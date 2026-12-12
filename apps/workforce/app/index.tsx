@@ -585,7 +585,7 @@ export default function Home() {
       if (sesion) {
         try {
           // sin red el cierre local basta; la fila backend queda abierta hasta el próximo logout con red
-          await getHttpClient().post('/device/sesion/logout', { token: sesion.token });
+          await getHttpClient().post('/device/sesion/logout', { token: sesion.token }, { device: true });
         } catch {
           // offline: cierre local únicamente
         }
@@ -626,6 +626,8 @@ export default function Home() {
       const r = await getHttpClient().post<{ token: string; exp: number; nombre: string }>(
         '/device/sesion',
         { user: loginUser.trim(), password: loginPass },
+        // sin X-Device-Key el backend responde 403 CSRF (exención de /device/* depende de la key)
+        { device: true },
       );
       await saveSession(getCredentials(), r.token, r.nombre);
       // F2: recordar el último operador (solo el usuario, nunca la contraseña)
