@@ -491,7 +491,12 @@ export default function Home() {
       setMsg({ kind: 'error', text: gate.message });
       return;
     }
-    const eventId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    // UUID v4 (RFC4122) compatible RN — backend valida z.string().uuid()
+    const eventId = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      const v = c === 'x' ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
     await new ProductionQueue(db).enqueue({
       eventId,
       codigo: estado.codigo.trim(),
