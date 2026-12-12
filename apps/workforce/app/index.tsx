@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+
+declare global { interface Window { _wedgeTimer?: ReturnType<typeof setTimeout>; } }
 import { StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { HttpError, NetworkError } from '@face/api-client';
@@ -117,6 +119,13 @@ export default function Home() {
   // banner visible junto a la cámara: prioriza el resultado del escaneo
   const feedback = attMsg ?? msg ?? cfgMsg ?? loginMsg ?? empMsg;
 
+  // enfocar campo código al entrar en modo colectora (wedge)
+  useEffect(() => {
+    if (lectorActivo === 'colectora' && codigoInputRef.current) {
+      codigoInputRef.current.focus();
+    }
+  }, [lectorActivo]);
+
   const activate = async (key: string) => {
     if (activating || !key.trim()) return;
     setActivating(true);
@@ -166,6 +175,8 @@ export default function Home() {
     dispatchScan(value);
   };
   const scanRef = useRef(handleScan);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const codigoInputRef = useRef<any>(null);
   useEffect(() => {
     scanRef.current = handleScan;
   });
@@ -1052,17 +1063,29 @@ export default function Home() {
         <Text style={styles.step}>Empleado</Text>
         <View style={styles.inputRow}>
           <TextInput
+            ref={codigoInputRef}
             testID="codigo-input"
             style={styles.input}
             value={codigo}
-            onChangeText={setCodigo}
+            onChangeText={(txt) => {
+              setCodigo(txt);
+              // fallback: algunos wedges no mandan Enter; detectar fin de ráfaga (300ms sin cambios)
+              if (lectorActivo === 'colectora' && txt.length >= 4) {
+                clearTimeout(window._wedgeTimer);
+                window._wedgeTimer = setTimeout(() => {
+                  if (codigoInputRef.current) codigoInputRef.current.blur(); // fuerza onSubmitEditing en algunos casos
+                  dispatchScan(txt.trim());
+                }, 300);
+              }
+            }}
+            onKeyPress={(e: unknown) => { const ne = e as { nativeEvent?: { key?: string }; key?: string }; if (ne.nativeEvent?.key === 'Enter' || ne.key === 'Enter') dispatchScan(codigo.trim()); }}
+            onSubmitEditing={(e) => void dispatchScan(e.nativeEvent.text.trim())}
             placeholder="Código empleado"
             autoCapitalize="characters"
             autoCorrect={false}
             maxLength={30}
             returnKeyType="done"
             autoFocus={lectorActivo === 'colectora'}
-            onSubmitEditing={(e) => void dispatchScan(e.nativeEvent.text.trim())}
           />
         </View>
         <View style={styles.stepRow}>
