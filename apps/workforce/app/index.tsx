@@ -480,8 +480,9 @@ export default function Home() {
       setMsg({ kind: 'error', text: gate.message });
       return;
     }
+    const eventId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     await new ProductionQueue(db).enqueue({
-      eventId: crypto.randomUUID(),
+      eventId,
       codigo: estado.codigo.trim(),
       idSector: estado.idSector ?? 0,
       idCultivo: estado.idCultivo,
